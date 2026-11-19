@@ -91,6 +91,16 @@ class WizardRunArtifactType(StrEnum):
     SPEND_PROJECTION = "spend_projection"
 
 
+# One-member classes for the discriminator of each polymorphic artifact serializer, so the
+# OpenAPI enum takes its name from the class rather than from the field.
+class WizardNotebookArtifactType(LabeledStrEnum):
+    NOTEBOOK = WizardRunArtifactType.NOTEBOOK.value, "Notebook"
+
+
+class WizardSpendProjectionArtifactType(LabeledStrEnum):
+    SPEND_PROJECTION = WizardRunArtifactType.SPEND_PROJECTION.value, "Spend projection"
+
+
 class WizardPullRequestState(LabeledStrEnum):
     OPEN = "open", "open"
     DRAFT = "draft", "draft"

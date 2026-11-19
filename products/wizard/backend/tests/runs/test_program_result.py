@@ -165,11 +165,14 @@ def test_record_program_result_stores_notebook_and_priced_projection(team, user)
             has_pull_request=False,
         )
 
-    stored = {type(artifact): artifact for artifact in wizard_facade.list_run_artifacts(team.id, run.id)}
-    assert stored[WizardRunNotebookArtifactDTO].short_id == notebook.short_id
-    projection = stored[WizardRunSpendProjectionArtifactDTO]
+    artifacts = wizard_facade.list_run_artifacts(team.id, run.id)
+    stored_notebook = next(artifact for artifact in artifacts if isinstance(artifact, WizardRunNotebookArtifactDTO))
+    projection = next(artifact for artifact in artifacts if isinstance(artifact, WizardRunSpendProjectionArtifactDTO))
+    assert stored_notebook.short_id == notebook.short_id
     assert projection.saving_monthly == WizardSpendRange(low=50, high=50)
-    assert serialize_wizard_run_artifact(projection)["items"][0]["saving_monthly"] == {"low": 50.0, "high": 50.0}
+    items = serialize_wizard_run_artifact(projection)["items"]
+    assert isinstance(items, list)
+    assert items[0]["saving_monthly"] == {"low": 50.0, "high": 50.0}
 
 
 @pytest.mark.parametrize(

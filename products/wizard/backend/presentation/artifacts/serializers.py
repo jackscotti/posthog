@@ -11,10 +11,12 @@ from products.wizard.backend.facade.contracts import (
     WizardRunSpendProjectionArtifactDTO,
 )
 from products.wizard.backend.facade.enums import (
+    WizardNotebookArtifactType,
     WizardPullRequestState,
     WizardRunArtifactType,
     WizardSpendEffort,
     WizardSpendFixLocation,
+    WizardSpendProjectionArtifactType,
 )
 
 
@@ -72,7 +74,7 @@ class WizardRunPullRequestArtifactSerializer(WizardRunArtifactSerializer):
 class WizardRunNotebookArtifactSerializer(WizardRunArtifactSerializer):
     artifact_type = serializers.ChoiceField(
         read_only=True,
-        choices=[WizardRunArtifactType.NOTEBOOK.value],
+        choices=WizardNotebookArtifactType.choices,
         help_text="Format of the changes produced by the run.",
     )
     short_id = serializers.CharField(read_only=True, help_text="Short ID of the notebook the run created.")
@@ -121,7 +123,7 @@ class WizardSpendProjectionItemSerializer(serializers.Serializer):
 class WizardRunSpendProjectionArtifactSerializer(WizardRunArtifactSerializer):
     artifact_type = serializers.ChoiceField(
         read_only=True,
-        choices=[WizardRunArtifactType.SPEND_PROJECTION.value],
+        choices=WizardSpendProjectionArtifactType.choices,
         help_text="Format of the changes produced by the run.",
     )
     currency = serializers.CharField(read_only=True, help_text="Currency of every amount. Always USD.")

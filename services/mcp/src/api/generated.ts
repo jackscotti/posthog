@@ -92065,7 +92065,7 @@ export namespace Schemas {
     /**
      * Format of the changes produced by the run.
      *
-     * * `notebook` - notebook
+     * * `notebook` - Notebook
      */
     export type WizardRunNotebookArtifactArtifactType = typeof WizardRunNotebookArtifactArtifactType[keyof typeof WizardRunNotebookArtifactArtifactType];
 
@@ -92083,7 +92083,7 @@ export namespace Schemas {
       readonly run_id: string;
       /** Format of the changes produced by the run.
        *
-       * * `notebook` - notebook */
+       * * `notebook` - Notebook */
       readonly artifact_type: WizardRunNotebookArtifactArtifactType;
       /** Short ID of the notebook the run created. */
       readonly short_id: string;
@@ -92098,7 +92098,7 @@ export namespace Schemas {
     /**
      * Format of the changes produced by the run.
      *
-     * * `spend_projection` - spend_projection
+     * * `spend_projection` - Spend projection
      */
     export type WizardRunSpendProjectionArtifactArtifactType = typeof WizardRunSpendProjectionArtifactArtifactType[keyof typeof WizardRunSpendProjectionArtifactArtifactType];
 
@@ -92181,7 +92181,7 @@ export namespace Schemas {
       readonly run_id: string;
       /** Format of the changes produced by the run.
        *
-       * * `spend_projection` - spend_projection */
+       * * `spend_projection` - Spend projection */
       readonly artifact_type: WizardRunSpendProjectionArtifactArtifactType;
       /** Currency of every amount. Always USD. */
       readonly currency: string;
@@ -135941,6 +135941,16 @@ export namespace Schemas {
       readonly next_step: string;
     }
 
+    /**
+     * * `notebook` - Notebook
+     */
+    export type WizardNotebookArtifactTypeEnum = typeof WizardNotebookArtifactTypeEnum[keyof typeof WizardNotebookArtifactTypeEnum];
+
+
+    export const WizardNotebookArtifactTypeEnum = {
+      Notebook: 'notebook',
+    } as const;
+
     export interface WizardRunCreateRequest {
       /**
          * Registry program to run.
@@ -135988,16 +135998,6 @@ export namespace Schemas {
     } as const;
 
     /**
-     * * `notebook` - notebook
-     */
-    export type WizardRunNotebookArtifactArtifactTypeEnum = typeof WizardRunNotebookArtifactArtifactTypeEnum[keyof typeof WizardRunNotebookArtifactArtifactTypeEnum];
-
-
-    export const WizardRunNotebookArtifactArtifactTypeEnum = {
-      Notebook: 'notebook',
-    } as const;
-
-    /**
      * * `pull_request` - pull_request
      */
     export type WizardRunPullRequestArtifactArtifactTypeEnum = typeof WizardRunPullRequestArtifactArtifactTypeEnum[keyof typeof WizardRunPullRequestArtifactArtifactTypeEnum];
@@ -136005,16 +136005,6 @@ export namespace Schemas {
 
     export const WizardRunPullRequestArtifactArtifactTypeEnum = {
       PullRequest: 'pull_request',
-    } as const;
-
-    /**
-     * * `spend_projection` - spend_projection
-     */
-    export type WizardRunSpendProjectionArtifactArtifactTypeEnum = typeof WizardRunSpendProjectionArtifactArtifactTypeEnum[keyof typeof WizardRunSpendProjectionArtifactArtifactTypeEnum];
-
-
-    export const WizardRunSpendProjectionArtifactArtifactTypeEnum = {
-      SpendProjection: 'spend_projection',
     } as const;
 
     export interface WizardRunTask {
@@ -136062,6 +136052,16 @@ export namespace Schemas {
       /** False when this session had already reported its scan, so nothing changed. */
       created: boolean;
     }
+
+    /**
+     * * `spend_projection` - Spend projection
+     */
+    export type WizardSpendProjectionArtifactTypeEnum = typeof WizardSpendProjectionArtifactTypeEnum[keyof typeof WizardSpendProjectionArtifactTypeEnum];
+
+
+    export const WizardSpendProjectionArtifactTypeEnum = {
+      SpendProjection: 'spend_projection',
+    } as const;
 
     export interface WizardToolCatalog {
       /** Bumped when the shape changes in a way an older wizard cannot read. */

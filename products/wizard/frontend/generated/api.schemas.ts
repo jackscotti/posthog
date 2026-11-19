@@ -489,7 +489,7 @@ export interface WizardRunPullRequestArtifactApi {
 /**
  * Format of the changes produced by the run.
  *
- * * `notebook` - notebook
+ * * `notebook` - Notebook
  */
 export type WizardRunNotebookArtifactApiArtifactType =
     (typeof WizardRunNotebookArtifactApiArtifactType)[keyof typeof WizardRunNotebookArtifactApiArtifactType]
@@ -507,7 +507,7 @@ export interface WizardRunNotebookArtifactApi {
     readonly run_id: string
     /** Format of the changes produced by the run.
      *
-     * * `notebook` - notebook */
+     * * `notebook` - Notebook */
     readonly artifact_type: WizardRunNotebookArtifactApiArtifactType
     /** Short ID of the notebook the run created. */
     readonly short_id: string
@@ -522,7 +522,7 @@ export interface WizardRunNotebookArtifactApi {
 /**
  * Format of the changes produced by the run.
  *
- * * `spend_projection` - spend_projection
+ * * `spend_projection` - Spend projection
  */
 export type WizardRunSpendProjectionArtifactApiArtifactType =
     (typeof WizardRunSpendProjectionArtifactApiArtifactType)[keyof typeof WizardRunSpendProjectionArtifactApiArtifactType]
@@ -604,7 +604,7 @@ export interface WizardRunSpendProjectionArtifactApi {
     readonly run_id: string
     /** Format of the changes produced by the run.
      *
-     * * `spend_projection` - spend_projection */
+     * * `spend_projection` - Spend projection */
     readonly artifact_type: WizardRunSpendProjectionArtifactApiArtifactType
     /** Currency of every amount. Always USD. */
     readonly currency: string
@@ -1069,22 +1069,22 @@ export const WizardRunPullRequestArtifactArtifactTypeEnumApi = {
 } as const
 
 /**
- * * `notebook` - notebook
+ * * `notebook` - Notebook
  */
-export type WizardRunNotebookArtifactArtifactTypeEnumApi =
-    (typeof WizardRunNotebookArtifactArtifactTypeEnumApi)[keyof typeof WizardRunNotebookArtifactArtifactTypeEnumApi]
+export type WizardNotebookArtifactTypeEnumApi =
+    (typeof WizardNotebookArtifactTypeEnumApi)[keyof typeof WizardNotebookArtifactTypeEnumApi]
 
-export const WizardRunNotebookArtifactArtifactTypeEnumApi = {
+export const WizardNotebookArtifactTypeEnumApi = {
     Notebook: 'notebook',
 } as const
 
 /**
- * * `spend_projection` - spend_projection
+ * * `spend_projection` - Spend projection
  */
-export type WizardRunSpendProjectionArtifactArtifactTypeEnumApi =
-    (typeof WizardRunSpendProjectionArtifactArtifactTypeEnumApi)[keyof typeof WizardRunSpendProjectionArtifactArtifactTypeEnumApi]
+export type WizardSpendProjectionArtifactTypeEnumApi =
+    (typeof WizardSpendProjectionArtifactTypeEnumApi)[keyof typeof WizardSpendProjectionArtifactTypeEnumApi]
 
-export const WizardRunSpendProjectionArtifactArtifactTypeEnumApi = {
+export const WizardSpendProjectionArtifactTypeEnumApi = {
     SpendProjection: 'spend_projection',
 } as const
 
