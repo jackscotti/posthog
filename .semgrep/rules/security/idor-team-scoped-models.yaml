@@ -247,6 +247,7 @@ rules:
                               |ExternalDataSourceDestination
                               |FeatureFlag
                               |FeatureFlagCodeAnalysis
+                              |FeatureFlagReplica
                               |FeatureFlagReplicationLink
                               |FeatureRequest
                               |FeatureRequestAccountLink
@@ -817,6 +818,7 @@ rules:
                         |ExternalDataSource
                         |FeatureFlag
                         |FeatureFlagCodeAnalysis
+                        |FeatureFlagReplica
                         |FeatureFlagReplicationLink
                         |FeatureRequest
                         |FeatureRequestAccountLink
