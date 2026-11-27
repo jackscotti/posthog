@@ -1189,6 +1189,7 @@ describe('Tool Filtering - Feature Flags', () => {
             'inbox-plan-edits-mcp',
             'scout-send-message',
             'feature-flag-delete-in-projects',
+            'feature-flag-replication',
         ]
         expect(allFlags).toEqual(expect.arrayContaining(branchFlags))
         // The flags branches add are asserted on the line above and held out of the list and
