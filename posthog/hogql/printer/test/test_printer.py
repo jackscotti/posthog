@@ -56,11 +56,13 @@ from posthog.hogql.errors import ExposedHogQLError, ImpossibleASTError, QueryErr
 from posthog.hogql.modifiers import create_default_modifiers_for_team
 from posthog.hogql.parser import parse_expr, parse_select
 from posthog.hogql.printer import prepare_and_print_ast, prepare_ast_for_printing, print_prepared_ast, to_printed_hogql
+from posthog.hogql.printer.clickhouse import SUBSTITUTED_SQL_TOO_LARGE_ERROR, ClickHousePrinter
 from posthog.hogql.property import property_to_expr
 from posthog.hogql.property_access_types import RestrictedProperty
 from posthog.hogql.query import execute_hogql_query
 from posthog.hogql.test.utils import json_dynamic_read_sql, native_stored_document
 
+from posthog.clickhouse.client.escape import substituted_length
 from posthog.clickhouse.client.execute import sync_execute
 from posthog.clickhouse.events_json import TEMPORARY_PROPERTIES_JSON_TYPE
 from posthog.clickhouse.kafka_engine import json_extract_trim_quotes
@@ -4583,6 +4585,40 @@ class TestPrinter(BaseTest):
             )
             == printed
         )
+
+    def _select_column_names(self, query: str) -> list[str]:
+        context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
+        prepared = prepare_ast_for_printing(parse_select(query), context=context, dialect="clickhouse")
+        assert isinstance(prepared, ast.SelectQuery)
+        return ClickHousePrinter(context=context, stack=[prepared]).select_column_names(prepared)
+
+    @parameterized.expand([("query",), ("unaliased_column_names",)])
+    def test_query_that_inlines_a_value_too_often_is_rejected(self, shape: str):
+        def nested(depth: int) -> str:
+            expr = f"concat('{'x' * 1_000}', properties.a)"
+            for _ in range(depth):
+                expr = f"({expr} = properties.b)"
+            return expr
+
+        small = f"select {nested(2)} from events"
+        large = f"select {nested(2)}, {nested(2)} from events"
+        run: Callable[[str], object]
+        if shape == "query":
+            hogql_context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
+            small_length = substituted_length(self._print(small, context=hogql_context), hogql_context.values)
+            run = self._print
+        else:
+            small_length = len(self._select_column_names(small)[0])
+            run = self._select_column_names
+        # The value repeats once per nested comparison, so the inlined SQL is several times its placeholder form.
+        assert small_length > 4_000
+
+        with patch("posthog.hogql.printer.clickhouse.MAX_SUBSTITUTED_SQL_LENGTH", small_length * 3 // 2):
+            run(small)
+            with self.assertRaises(QueryError) as context:
+                run(large)
+
+        assert str(context.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
 
     def test_currency_conversion(self):
         printed = self._print(

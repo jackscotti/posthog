@@ -21,11 +21,14 @@
 # https://github.com/mymarilyn/clickhouse-driver/pull/291 for further context.
 
 
+import re
 from typing import Any
 
 from clickhouse_driver.connection import ServerInfo
 from clickhouse_driver.context import Context
 from clickhouse_driver.util.escape import escape_param
+
+_PLACEHOLDER_OR_ESCAPED_PERCENT = re.compile(r"%%|%\((\w+)\)s")
 
 
 def substitute_params(query: str, params: dict[str, Any]) -> str:
@@ -49,6 +52,24 @@ def substitute_params(query: str, params: dict[str, Any]) -> str:
 
     escaped = escape_params(params)
     return query % escaped
+
+
+def substituted_length(query: str, params: dict[str, Any]) -> int:
+    """The length `substitute_params` would return, without building that string. A placeholder that repeats inlines
+    its whole value at every repeat, so the result can be far longer than the query."""
+    escaped_lengths: dict[str, int] = {}
+    length = len(query)
+    for match in _PLACEHOLDER_OR_ESCAPED_PERCENT.finditer(query):
+        key, placeholder = match.group(1), match.group(0)
+        if key is None:
+            length -= 1
+            continue
+        if key not in escaped_lengths:
+            escaped_lengths[key] = (
+                len(str(escape_param_for_clickhouse(params[key]))) if key in params else len(placeholder)
+            )
+        length += escaped_lengths[key] - len(placeholder)
+    return length
 
 
 def escape_params(params: dict[str, Any]) -> dict[str, str]:

@@ -58,7 +58,8 @@ from posthog.hogql.restricted_properties import (
 from posthog.hogql.type_system import infer_tuple_access_constant_type, parse_sql_runtime_type
 from posthog.hogql.visitor import GetFieldsTraverser, clone_expr
 
-from posthog.clickhouse.client.escape import substitute_params
+from posthog.clickhouse.client.connection import MAX_QUERY_SIZE_BYTES
+from posthog.clickhouse.client.escape import substitute_params, substituted_length
 from posthog.clickhouse.events_json import TEMPORARY_PROPERTIES_COLUMN
 from posthog.exchange_rate_constants import EXCHANGE_RATE_DECIMAL_PRECISION, EXCHANGE_RATE_DICTIONARY_NAME
 from posthog.uuidt import UUIDT
@@ -199,6 +200,13 @@ _JSON_KEY_PATH_FUNCTIONS = frozenset(
 )
 # JSON functions that take keys after the document and then a return type as the last argument.
 _JSON_FUNCTIONS_WITH_TRAILING_TYPE = frozenset({"JSONExtract", "JSONExtractKeysAndValues"})
+
+
+# A string constant prints as a short placeholder, and nesting can repeat that placeholder many times, so a small query
+# can render to gigabytes once its values are inlined. ClickHouse rejects a query over MAX_QUERY_SIZE_BYTES, so a
+# valid query never renders longer than this.
+MAX_SUBSTITUTED_SQL_LENGTH = 2 * MAX_QUERY_SIZE_BYTES
+SUBSTITUTED_SQL_TOO_LARGE_ERROR = "This query is too large to run. Use shorter values, or repeat them less."
 
 
 def _group_type_index_of_blob(column_name: str) -> int | None:
@@ -518,6 +526,8 @@ class ClickHousePrinter(BasePrinter):
         if node is None:
             return ""
         response = super().visit(node)
+        if len(self.stack) == 0 and isinstance(response, str):
+            self._check_substituted_length(response)
 
         if len(self.stack) == 0 and self.settings:
             if not isinstance(node, ast.SelectQuery) and not isinstance(node, ast.SelectSetQuery):
@@ -1487,6 +1497,7 @@ class ClickHousePrinter(BasePrinter):
     def select_column_names(self, query: ast.SelectQuery) -> list[str]:
         # ClickHouse names an unaliased expression after the SQL it receives, with bound values inlined.
         names: list[str] = []
+        names_length = 0
         for column, _ in self._prepare_select_columns(query.select):
             if isinstance(column, ast.Alias) and not column.hidden:
                 names.append(column.alias)
@@ -1499,8 +1510,15 @@ class ClickHousePrinter(BasePrinter):
             )
             if re.search(r"%\([^)]*_sensitive\)s", rendered):
                 raise QueryError("An expression that reads sensitive source data needs an explicit alias")
+            names_length = self._check_substituted_length(rendered, names_length)
             names.append(substitute_params(rendered, self.context.values))
         return names
+
+    def _check_substituted_length(self, printed: str, length_so_far: int = 0) -> int:
+        length = length_so_far + substituted_length(printed, self.context.values)
+        if length > MAX_SUBSTITUTED_SQL_LENGTH:
+            raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
+        return length
 
     def _get_extra_select_clauses(
         self,
