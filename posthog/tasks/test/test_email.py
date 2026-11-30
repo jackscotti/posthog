@@ -2416,6 +2416,10 @@ class TestEmail(APIBaseTest, ClickhouseTestMixin):
             message.properties["url"]
             == f"{settings.SITE_URL}/project/{self.team.pk}/settings/environment-secret-api-keys"
         )
+        assert (
+            message.properties["conversations_settings_url"]
+            == f"{settings.SITE_URL}/project/{self.team.pk}/settings/environment-conversations"
+        )
         assert message.html_body
 
     @parameterized.expand([(True, False), (False, True), (False, False)])
