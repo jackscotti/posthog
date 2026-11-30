@@ -67,7 +67,8 @@ export function DashboardScene({ uid }: DashboardSceneLogicProps): JSX.Element {
 }
 
 function DashboardV2(): JSX.Element {
-    const { dashboard, disabledReasonFor, canUndo, canRedo, unavailable } = useValues(savedDashboardLogic)
+    const { dashboard, disabledReasonFor, canUndo, canRedo, unavailable, invalidProblems } =
+        useValues(savedDashboardLogic)
     const { undo, redo, loadBoard } = useActions(savedDashboardLogic)
     const { activeTabId, activeTab } = useValues(dashboardSceneLogic)
     const { applyDashboardEdit, setActiveTab } = useActions(dashboardSceneLogic)
@@ -123,6 +124,7 @@ function DashboardV2(): JSX.Element {
         return unavailable ? (
             <DashboardUnavailable
                 problem={unavailable}
+                problems={invalidProblems}
                 actions={
                     unavailable === 'error' ? (
                         <Button variant="outline" onClick={() => loadBoard()} data-attr="dashboard-v2-load-retry">
