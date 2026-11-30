@@ -1793,8 +1793,13 @@ def _notify_missing_slack_scopes(
     slack: SlackIntegration,
     event: dict,
     missing: frozenset[str],
+    *,
+    blocked_action: str = "reply",
 ) -> bool:
     """Tell the user the install is missing scopes and how to fix it.
+
+    `blocked_action` names what the missing scopes stop PostHog from doing, for a scope
+    that disables one feature instead of every reply.
 
     `chat:write` has been part of the base Slack scope set since the integration existed,
     so the feedback post itself is safe to attempt even when other scopes are absent.
@@ -1819,7 +1824,7 @@ def _notify_missing_slack_scopes(
 
     settings_url = f"{settings.SITE_URL}/integrations/slack"
     text = (
-        ":warning: PostHog can't reply because the Slack integration is missing required "
+        f":warning: PostHog can't {blocked_action} because the Slack integration is missing required "
         f"permissions: `{', '.join(sorted(missing))}`.\n"
         f"A project admin needs to reconnect Slack from project settings: {settings_url}"
     )
