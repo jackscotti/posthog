@@ -600,6 +600,11 @@
     "task_queues": "ERROR_TRACKING_TASK_QUEUE"
   },
   {
+    "temporal_workflow_type": "error-tracking-auto-resolve",
+    "product": "error_tracking",
+    "task_queues": "ERROR_TRACKING_TASK_QUEUE"
+  },
+  {
     "temporal_workflow_type": "error-tracking-built-in-filters-refresh",
     "product": "error_tracking",
     "task_queues": "ERROR_TRACKING_TASK_QUEUE"

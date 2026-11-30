@@ -124,12 +124,6 @@ def _status_from_string(status: str) -> "ErrorTrackingIssue.Status | None":
     return None
 
 
-def _has_clickhouse_visible_state_change(issue: ErrorTrackingIssue, fields: dict[str, Any]) -> bool:
-    return any(
-        field in fields and fields[field] != getattr(issue, field) for field in _CLICKHOUSE_VISIBLE_ISSUE_STATE_FIELDS
-    )
-
-
 def _stamp_issue_state(*, team_id: int, issue_ids: list[UUID]) -> None:
     if issue_ids:
         ErrorTrackingIssue.objects.filter(team_id=team_id, id__in=issue_ids).update(state_updated_at=timezone.now())
@@ -160,17 +154,14 @@ def update_issue(
         status_before = issue.status
         severity_before = issue.severity
         name_before = issue.name
-        description_before = issue.description
         status_after = fields.get("status")
-        severity_after = fields.get("severity")
-        name_after = fields.get("name")
-        status_updated = "status" in fields and status_after != status_before
-        severity_updated = "severity" in fields and severity_after != severity_before
-        name_updated = "name" in fields and name_after != name_before
-        description_updated = "description" in fields and fields["description"] != description_before
-        state_updated = _has_clickhouse_visible_state_change(issue, fields)
+        update_fields: list[str] = [key for key in _CLICKHOUSE_VISIBLE_ISSUE_STATE_FIELDS if key in fields]
+        updated = {key: fields[key] != getattr(issue, key) for key in update_fields}
+        status_updated = updated.get("status", False)
+        severity_updated = updated.get("severity", False)
+        name_updated = updated.get("name", False)
+        state_updated = any(updated.values())
 
-        update_fields = [key for key in ("status", "severity", "name", "description") if key in fields]
         for key in update_fields:
             setattr(issue, key, fields[key])
 
@@ -189,31 +180,11 @@ def update_issue(
         if name_updated:
             issue_changes.append(IssueChange(issue=issue, data=NameChanged(previous=name_before)))
 
-        changes = []
-        if status_updated:
-            changes.append(
-                Change(
-                    type="ErrorTrackingIssue",
-                    field="status",
-                    before=status_before,
-                    after=status_after,
-                    action="changed",
-                )
-            )
-        if severity_updated:
-            changes.append(
-                Change(
-                    type="ErrorTrackingIssue",
-                    field="severity",
-                    before=severity_before,
-                    after=severity_after,
-                    action="changed",
-                )
-            )
-        if name_updated:
-            changes.append(
-                Change(type="ErrorTrackingIssue", field="name", before=name_before, after=name_after, action="changed")
-            )
+        changes = [
+            Change(type="ErrorTrackingIssue", field=field, before=before, after=fields[field], action="changed")
+            for field, before in (("status", status_before), ("severity", severity_before), ("name", name_before))
+            if updated.get(field, False)
+        ]
 
         if state_updated:
             issue.state_updated_at = timezone.now()
@@ -246,12 +217,6 @@ def update_issue(
     if state_updated:
         sync_issues_to_clickhouse(issue_ids=[issue.id], team_id=team_id)
 
-    updated = {
-        "status": status_updated,
-        "severity": severity_updated,
-        "name": name_updated,
-        "description": description_updated,
-    }
     return IssueUpdateOutcome(issue=issue, changed_fields=tuple(key for key, changed in updated.items() if changed))
 
 

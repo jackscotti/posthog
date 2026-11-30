@@ -112,6 +112,7 @@ class TestAutoResolveHistory(ClickhouseTestMixin, BaseTest):
         assert active.status == "active"
         entry = ActivityLog.objects.get(team_id=self.team.id, item_id=str(old.pk), activity="auto_resolved")
         assert entry.is_system
+        assert entry.detail is not None
         assert entry.detail["context"] == {"after_days": 14}
 
 

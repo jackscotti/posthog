@@ -48,6 +48,7 @@ from ..logic.sentry_migration import (
 from ..logic.team_purge import delete_stack_frames_and_symbol_sets_for_team as _delete_frames_and_symbol_sets
 from ..models import (
     ErrorTrackingIssue,
+    ErrorTrackingSettings,
     override_error_tracking_issue_fingerprint as override_error_tracking_issue_fingerprint,
     resolve_fingerprints_for_issues,
     sync_issues_to_clickhouse as sync_issues_to_clickhouse,
@@ -291,7 +292,7 @@ def resolve_fingerprints(team_id: int, issue_ids: list[str]) -> list[str]:
     return resolve_fingerprints_for_issues(team_id=team_id, issue_ids=issue_ids)
 
 
-def _to_settings(settings, ingestion_enabled: bool) -> contracts.ErrorTrackingSettings:
+def _to_settings(settings: ErrorTrackingSettings, ingestion_enabled: bool) -> contracts.ErrorTrackingSettings:
     return contracts.ErrorTrackingSettings(
         adaptive_ingestion_enabled=settings.adaptive_ingestion_enabled,
         project_rate_limit_value=settings.project_rate_limit_value,
