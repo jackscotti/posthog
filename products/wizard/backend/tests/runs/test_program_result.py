@@ -111,6 +111,8 @@ def test_savings_are_priced_at_the_margin_and_combined_per_product() -> None:
         ("unsupported_version", _result(version=2)),
         ("volume_goes_up", _result(savings=[_saving(before=100, low=50, high=150)])),
         ("boolean_volume", _result(savings=[_saving() | {"before": True}])),
+        ("volume_too_large_for_a_float", _result(savings=[_saving() | {"before": 10**400}])),
+        ("infinite_volume", _result(savings=[_saving() | {"before": float("inf")}])),
         ("duplicate_saving_ids", _result(savings=[_saving("a"), _saving("a")])),
         ("unknown_effort", _result(savings=[_saving() | {"effort": "magic"}])),
         ("not_json", b"{nope"),

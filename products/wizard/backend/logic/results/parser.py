@@ -1,4 +1,5 @@
 import json
+import math
 from typing import Any
 
 from posthog.dataclasses import frozen
@@ -122,7 +123,14 @@ def _number(value: Any) -> float:
     # bool is an int subclass, and a JSON true must not pass as a volume.
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
         raise InvalidProgramResultError("Invalid number")
-    return float(value)
+    # json.loads returns integers of any size and accepts Infinity, and neither prices.
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise InvalidProgramResultError("Invalid number") from error
+    if not math.isfinite(number):
+        raise InvalidProgramResultError("Invalid number")
+    return number
 
 
 def _ids(value: Any) -> tuple[int, ...]:
