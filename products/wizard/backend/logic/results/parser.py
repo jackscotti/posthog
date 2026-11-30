@@ -7,7 +7,11 @@ from posthog.dataclasses import frozen
 
 from products.wizard.backend.facade.contracts import WizardSpendRange
 from products.wizard.backend.facade.enums import WizardSpendEffort, WizardSpendFixLocation
-from products.wizard.backend.logic.results.config import MAX_RESULT_TITLE_LENGTH, WIZARD_RESULT_VERSION
+from products.wizard.backend.logic.results.config import (
+    MAX_RESULT_BILLING_TYPE_LENGTH,
+    MAX_RESULT_TITLE_LENGTH,
+    WIZARD_RESULT_VERSION,
+)
 
 _RESULT_FIELDS = frozenset(
     {"version", "notebook_short_id", "dashboard_ids", "insight_ids", "savings", "value_items", "checks_passed"}
@@ -103,7 +107,7 @@ def _parse_saving(value: Any) -> SavingClaim:
     return SavingClaim(
         id=_text(value["id"]),
         title=_text(value["title"], max_length=MAX_RESULT_TITLE_LENGTH),
-        billing_type=_text(value["billing_type"]),
+        billing_type=_text(value["billing_type"], max_length=MAX_RESULT_BILLING_TYPE_LENGTH),
         unit=_text(value["unit"]),
         volume_before=before,
         volume_after=volume_after,

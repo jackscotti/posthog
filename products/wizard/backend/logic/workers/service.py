@@ -409,7 +409,12 @@ def _failure_detail(stdout: str, stderr: str, sensitive_values: tuple[str, ...])
 
 @wizard_span("wizard.repository.read_program_result")
 def _read_program_result(sandbox: SandboxBase, run_id: UUID) -> bytes | None:
-    result = sandbox.execute(build_read_result_command(run_id), timeout_seconds=10)
+    # The result file is optional, so a read the sandbox cannot complete, such as bytes that are
+    # not UTF-8, counts as no file rather than a failed handoff.
+    try:
+        result = sandbox.execute(build_read_result_command(run_id), timeout_seconds=10)
+    except (SandboxExecutionError, SandboxTimeoutError):
+        return None
     if result.exit_code != 0:
         return None
 

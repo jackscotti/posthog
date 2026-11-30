@@ -116,6 +116,7 @@ def test_savings_are_priced_at_the_margin_and_combined_per_product() -> None:
         ("nul_in_text", _result(savings=[_saving() | {"title": "abc\x00123"}])),
         ("lone_surrogate_in_text", _result(savings=[_saving() | {"title": "abc\ud800"}])),
         ("notebook_id_is_a_path", _result(notebook_short_id="../../2/dashboards/")),
+        ("billing_type_too_long", _result(savings=[_saving() | {"billing_type": "x" * 101}])),
         ("nested_past_the_stack", b"[" * 100_000 + b"]" * 100_000),
         ("duplicate_saving_ids", _result(savings=[_saving("a"), _saving("a")])),
         ("unknown_effort", _result(savings=[_saving() | {"effort": "magic"}])),

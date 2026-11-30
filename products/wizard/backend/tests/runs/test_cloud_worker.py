@@ -20,7 +20,7 @@ from parameterized import parameterized
 
 from posthog.temporal.common.utils import asyncify
 
-from products.tasks.backend.facade.sandbox import SandboxNotFoundError, SandboxNotRunningError
+from products.tasks.backend.facade.sandbox import SandboxExecutionError, SandboxNotFoundError, SandboxNotRunningError
 from products.wizard.backend.logic.artifacts.config import MAX_GIT_DIFF_BYTES
 from products.wizard.backend.logic.workers.commands import wizard_handoff_output_path, wizard_result_output_path
 from products.wizard.backend.logic.workers.config import (
@@ -479,6 +479,19 @@ def test_execute_wizard_surfaces_wizard_error_code(get_sandbox_class: MagicMock)
     assert error.value.wizard_error == WizardErrorLine(code="PHW_DETECT_NO_POSTHOG_SDK", message="Missing SDK")
 
 
+@pytest.mark.parametrize(
+    "result_read,program_result",
+    (
+        pytest.param(_execution_result(stdout='{"version": 1}'), b'{"version": 1}', id="result_file_read"),
+        # Bytes the sandbox client cannot decode make the read raise; the file is optional, so the
+        # handoff carries on without it.
+        pytest.param(
+            SandboxExecutionError("Undecodable output", {"sandbox_id": "worker-id"}, cause=RuntimeError("utf-8")),
+            None,
+            id="result_file_unreadable",
+        ),
+    ),
+)
 @patch("products.wizard.backend.logic.workers.service.stage_publishable_changes")
 @patch("products.wizard.backend.logic.workers.service.create_pull_request")
 @patch("products.wizard.backend.logic.workers.service.create_signed_commit")
@@ -488,6 +501,8 @@ def test_git_repository_handoff_captures_diff_and_publishes_pull_request(
     create_signed_commit: MagicMock,
     create_pull_request: MagicMock,
     stage_publishable_changes: MagicMock,
+    result_read: object,
+    program_result: bytes | None,
 ) -> None:
     request = GitRepositoryHandoffRequest(
         team_id=7,
@@ -501,7 +516,7 @@ def test_git_repository_handoff_captures_diff_and_publishes_pull_request(
     sandbox = get_sandbox_class.return_value.get_by_id.return_value
     sandbox.execute.side_effect = (
         _execution_result(stdout="diff --git a/a b/a\n"),
-        _execution_result(stdout='{"version": 1}'),
+        result_read,
         _execution_result(stdout="# Setup report\n\nAll done.\n"),
     )
     branch = f"posthog/wizard-{request.run_id.hex[:12]}"
@@ -517,7 +532,7 @@ def test_git_repository_handoff_captures_diff_and_publishes_pull_request(
     result = create_git_repository_handoff(request)
 
     assert result == WizardWorkerResult(
-        diff=b"diff --git a/a b/a\n", pull_request=pull_request, program_result=b'{"version": 1}'
+        diff=b"diff --git a/a b/a\n", pull_request=pull_request, program_result=program_result
     )
     assert "git diff --cached" in sandbox.execute.call_args_list[0].args[0]
     assert WIZARD_DIFF_OUTPUT_PATH in sandbox.execute.call_args_list[0].args[0]
