@@ -2,9 +2,6 @@ from uuid import UUID
 
 from django.utils import timezone
 
-from products.dashboards.backend.facade import api as dashboards_facade
-from products.notebooks.backend.facade import api as notebooks_facade
-from products.product_analytics.backend.facade import api as product_analytics_facade
 from products.wizard.backend.facade.contracts import WizardRunDTO, WizardSpendProjection, WizardSpendProjectionItem
 from products.wizard.backend.facade.enums import WizardSpendCurrency, WizardSpendFixLocation
 from products.wizard.backend.logic.artifacts import store as artifact_store
@@ -26,9 +23,11 @@ def record_program_result(team_id: int, run_id: UUID, raw: bytes | None, *, has_
 
     run = run_store.get_run(team_id, run_id)
 
+    # The notebook, dashboard and insight ids are stored as the agent reported them. Checking them
+    # here would import the facades of products that already depend on this one, and the UI resolves
+    # each id with the viewer's project scope, so an id from another project shows as missing.
     try:
         result = parse_program_result(raw)
-        _check_ownership(team_id, result)
     except InvalidProgramResultError as error:
         wizard_observability.program_result_rejected(run, reason=str(error))
         return
@@ -48,15 +47,6 @@ def record_program_result(team_id: int, run_id: UUID, raw: bytes | None, *, has_
 
     stored = artifact_store.upsert_spend_projection(team_id=team_id, run_id=run.id, projection=projection)
     wizard_observability.artifact_created(run, stored)
-
-
-def _check_ownership(team_id: int, result: ProgramResult) -> None:
-    if not notebooks_facade.notebook_exists(team_id, result.notebook_short_id, include_deleted=False):
-        raise InvalidProgramResultError("The notebook is not in this project")
-    if dashboards_facade.unknown_dashboard_ids(result.dashboard_ids, team_id=team_id):
-        raise InvalidProgramResultError("A dashboard is not in this project")
-    if product_analytics_facade.unknown_insight_ids(result.insight_ids, team_id=team_id):
-        raise InvalidProgramResultError("An insight is not in this project")
 
 
 def _price_projection(

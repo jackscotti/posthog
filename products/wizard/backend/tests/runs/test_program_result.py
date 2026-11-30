@@ -6,8 +6,6 @@ from unittest.mock import MagicMock, patch
 
 from parameterized import parameterized
 
-from posthog.models import Team
-
 from products.notebooks.backend.facade import api as notebooks_facade
 from products.wizard.backend.facade import api as wizard_facade
 from products.wizard.backend.facade.contracts import (
@@ -176,21 +174,19 @@ def test_record_program_result_stores_notebook_and_priced_projection(team, user)
 
 
 @pytest.mark.parametrize(
-    "notebook_in_other_project,fixed_in,billing,keeps_notebook",
+    "fixed_in,billing",
     [
-        pytest.param(True, "notebook", _billing(), False, id="notebook_in_another_project"),
-        pytest.param(False, "pr", _billing(), True, id="pr_saving_without_pull_request"),
-        pytest.param(False, "notebook", None, True, id="billing_unavailable"),
-        pytest.param(False, "notebook", _billing(type="product_analytics"), True, id="saving_on_unbilled_product"),
+        pytest.param("pr", _billing(), id="pr_saving_without_pull_request"),
+        pytest.param("notebook", None, id="billing_unavailable"),
+        pytest.param("notebook", _billing(type="product_analytics"), id="saving_on_unbilled_product"),
     ],
 )
 @pytest.mark.django_db
-def test_record_program_result_stores_nothing_unchecked(
-    team, user, notebook_in_other_project: bool, fixed_in: str, billing: dict | None, keeps_notebook: bool
+def test_record_program_result_keeps_the_notebook_but_drops_an_unpriceable_projection(
+    team, user, fixed_in: str, billing: dict | None
 ) -> None:
     run = _create_run(team.id, user.id)
-    owner = Team.objects.create(organization=team.organization, name="Other") if notebook_in_other_project else team
-    notebook = notebooks_facade.create_notebook(owner.id, title="Spend audit", content=None)
+    notebook = notebooks_facade.create_notebook(team.id, title="Spend audit", content=None)
     license_patch, billing_patch = _billing_service(billing)
 
     with license_patch, billing_patch:
@@ -202,4 +198,4 @@ def test_record_program_result_stores_nothing_unchecked(
         )
 
     stored_types = [type(artifact) for artifact in wizard_facade.list_run_artifacts(team.id, run.id)]
-    assert stored_types == ([WizardRunNotebookArtifactDTO] if keeps_notebook else [])
+    assert stored_types == [WizardRunNotebookArtifactDTO]
