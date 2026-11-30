@@ -1,7 +1,8 @@
+from collections import Counter
 from datetime import timedelta
 
 from temporalio import common, workflow
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, ApplicationError
 
 from posthog.temporal.common.base import PostHogWorkflow
 
@@ -36,6 +37,14 @@ _SCHEDULED_BY_ATTRIBUTE = "TemporalScheduledById"
 def _started_by() -> RunStart:
     scheduled = any(pair.key.name == _SCHEDULED_BY_ATTRIBUTE for pair in workflow.info().typed_search_attributes)
     return "schedule" if scheduled else "manual"
+
+
+def _error_type(error: ActivityError) -> str:
+    """The exception class only. The message can hold the team's SQL, so it stays out of the event."""
+    cause = error.cause
+    if isinstance(cause, ApplicationError) and cause.type:
+        return cause.type
+    return type(cause or error).__name__
 
 
 @workflow.defn(name=PROPOSED_METRICS_WORKFLOW_NAME)
@@ -73,6 +82,7 @@ class DataCatalogProposedMetricsWorkflow(PostHogWorkflow):
         window_start = window_end - timedelta(days=input.lookback_days)
 
         suggested = failed = draft_failures = 0
+        failed_error_types: Counter[str] = Counter()
         skipped = len(requested) - len(team_ids)
         for team_id in team_ids:
             try:
@@ -85,6 +95,7 @@ class DataCatalogProposedMetricsWorkflow(PostHogWorkflow):
                 )
             except ActivityError as error:
                 failed += 1
+                failed_error_types[_error_type(error)] += 1
                 workflow.logger.warning(
                     "data_catalog_proposed_metrics_team_failed",
                     extra={"team_id": team_id, "error": str(error.cause or error)},
@@ -105,6 +116,7 @@ class DataCatalogProposedMetricsWorkflow(PostHogWorkflow):
                 teams_skipped=skipped,
                 teams_failed=failed,
                 draft_failures=draft_failures,
+                failed_error_types=dict(failed_error_types),
                 duration_seconds=(workflow.now() - started_at).total_seconds(),
             ),
             start_to_close_timeout=_REPORT_TIMEOUT,
