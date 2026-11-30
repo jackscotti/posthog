@@ -29,6 +29,11 @@ import {
     PLATFORM_DESTINATIONS_API,
     describePendingDestination,
     destinationUrlError,
+    emailAddressesError,
+    inAppUserIdsError,
+    isNativeRecipientDestination,
+    parseEmailAddresses,
+    supportsNativeRecipientDestinations,
     urlInputFor,
 } from './platformAlertDestinations'
 
@@ -53,11 +58,15 @@ export interface platformAlertDestinationsLogicValues {
     destinations: AlertDestinationEntry[]
     destinationsLoadFailed: boolean
     destinationsLoading: boolean
+    emailAddresses: string[]
+    emailInput: string
+    inAppUserIds: number[]
     integrationsFailed: boolean
     pagerDutyRegion: AlertPagerDutyRegion
     pagerDutyRoutingKey: string
     pagerDutySeverity: AlertPagerDutySeverity
     pendingDestinations: PlatformAlertCreateDestinationApi[]
+    recipientError: string | undefined
     savingDestinations: boolean
     selectedSlackIntegrationId: number | null
     selectedType: PlatformAlertDestinationTypeEnumApi
@@ -140,6 +149,12 @@ export interface platformAlertDestinationsLogicActions {
     setDestinationErrors: (errors: string[]) => {
         errors: string[]
     }
+    setEmailInput: (emailInput: string) => {
+        emailInput: string
+    }
+    setInAppUserIds: (inAppUserIds: number[]) => {
+        inAppUserIds: number[]
+    }
     setPagerDutyRegion: (pagerDutyRegion: AlertPagerDutyRegion) => {
         pagerDutyRegion: AlertPagerDutyRegion
     }
@@ -178,6 +193,12 @@ export interface platformAlertDestinationsLogicMeta {
             selectedSlackIntegrationId: number | null
         ) => IntegrationType | undefined
         urlInput: (selectedType: PlatformAlertDestinationTypeEnumApi) => AlertNotificationUrlInput | undefined
+        emailAddresses: (emailInput: string) => string[]
+        recipientError: (
+            selectedType: PlatformAlertDestinationTypeEnumApi,
+            emailAddresses: string[],
+            inAppUserIds: number[]
+        ) => string | undefined
         addDisabledReason: (
             destinations: AlertDestinationEntry[],
             pendingDestinations: PlatformAlertCreateDestinationApi[],
@@ -186,7 +207,8 @@ export interface platformAlertDestinationsLogicMeta {
             slackIntegration: IntegrationType | undefined,
             slackChannelValue: string | null,
             webhookUrl: string,
-            pagerDutyRoutingKey: string
+            pagerDutyRoutingKey: string,
+            recipientError: string | undefined
         ) => string | undefined
     }
 }
@@ -216,6 +238,8 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
         setSelectedType: (selectedType: PlatformAlertDestinationTypeEnumApi) => ({ selectedType }),
         setSlackChannelValue: (slackChannelValue: string | null) => ({ slackChannelValue }),
         setWebhookUrl: (webhookUrl: string) => ({ webhookUrl }),
+        setEmailInput: (emailInput: string) => ({ emailInput }),
+        setInAppUserIds: (inAppUserIds: number[]) => ({ inAppUserIds }),
         setPagerDutyRoutingKey: (pagerDutyRoutingKey: string) => ({ pagerDutyRoutingKey }),
         setPagerDutySeverity: (pagerDutySeverity: AlertPagerDutySeverity) => ({ pagerDutySeverity }),
         setPagerDutyRegion: (pagerDutyRegion: AlertPagerDutyRegion) => ({ pagerDutyRegion }),
@@ -263,6 +287,8 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
             },
         ],
         webhookUrl: ['', { setWebhookUrl: (_, { webhookUrl }) => webhookUrl }],
+        emailInput: ['', { setEmailInput: (_, { emailInput }) => emailInput }],
+        inAppUserIds: [[] as number[], { setInAppUserIds: (_, { inAppUserIds }) => inAppUserIds }],
         pagerDutyRoutingKey: ['', { setPagerDutyRoutingKey: (_, { pagerDutyRoutingKey }) => pagerDutyRoutingKey }],
         pagerDutySeverity: [
             'critical' as AlertPagerDutySeverity,
@@ -335,6 +361,23 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
             (selectedType: PlatformAlertDestinationTypeEnumApi): AlertNotificationUrlInput | undefined =>
                 urlInputFor(selectedType),
         ],
+        emailAddresses: [(s) => [s.emailInput], (emailInput: string): string[] => parseEmailAddresses(emailInput)],
+        recipientError: [
+            (s) => [s.selectedType, s.emailAddresses, s.inAppUserIds],
+            (
+                selectedType: PlatformAlertDestinationTypeEnumApi,
+                emailAddresses: string[],
+                inAppUserIds: number[]
+            ): string | undefined => {
+                if (selectedType === PlatformAlertDestinationTypeEnumApi.Email) {
+                    return emailAddressesError(emailAddresses)
+                }
+                if (selectedType === PlatformAlertDestinationTypeEnumApi.InApp) {
+                    return inAppUserIdsError(inAppUserIds)
+                }
+                return undefined
+            },
+        ],
         addDisabledReason: [
             (s) => [
                 s.destinations,
@@ -345,6 +388,7 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
                 s.slackChannelValue,
                 s.webhookUrl,
                 s.pagerDutyRoutingKey,
+                s.recipientError,
             ],
             (
                 destinations: AlertDestinationEntry[],
@@ -354,7 +398,8 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
                 slackIntegration: IntegrationType | undefined,
                 slackChannelValue: string | null,
                 webhookUrl: string,
-                pagerDutyRoutingKey: string
+                pagerDutyRoutingKey: string,
+                recipientError: string | undefined
             ): string | undefined => {
                 if (savingDestinations) {
                     return 'Saving the last destination'
@@ -365,6 +410,11 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
                     destinations.length + pendingDestinations.length >= maxDestinations
                 ) {
                     return `An alert can have at most ${maxDestinations} destinations`
+                }
+                if (isNativeRecipientDestination(selectedType)) {
+                    return supportsNativeRecipientDestinations(props.sourceKind, props.api)
+                        ? recipientError
+                        : 'This destination type is not supported for this alert.'
                 }
                 if (selectedType === PlatformAlertDestinationTypeEnumApi.Pagerduty) {
                     return pagerDutyRoutingKeyError(pagerDutyRoutingKey)
@@ -407,6 +457,12 @@ export const platformAlertDestinationsLogic = kea<platformAlertDestinationsLogic
                     pagerduty_region: values.pagerDutyRegion,
                 })
                 actions.setPagerDutyRoutingKey('')
+            } else if (type === PlatformAlertDestinationTypeEnumApi.Email) {
+                actions.addPendingDestination({ type, email_addresses: values.emailAddresses })
+                actions.setEmailInput('')
+            } else if (type === PlatformAlertDestinationTypeEnumApi.InApp) {
+                actions.addPendingDestination({ type, in_app_user_ids: values.inAppUserIds })
+                actions.setInAppUserIds([])
             } else {
                 actions.addPendingDestination({ type, webhook_url: values.webhookUrl.trim() })
                 actions.setWebhookUrl('')
