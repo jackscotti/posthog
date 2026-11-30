@@ -21,6 +21,11 @@ class SuggestTeamInput:
 
 
 @frozen
+class DeleteExpiredInput:
+    renewed_before: datetime
+
+
+@frozen
 class TeamSuggested:
     """Counts only. The suggestion rows stay in Postgres, out of the workflow history."""
 

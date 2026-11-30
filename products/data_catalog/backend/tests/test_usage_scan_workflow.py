@@ -23,6 +23,7 @@ from products.data_catalog.backend.temporal.effectiveness.types import (
 from products.data_catalog.backend.temporal.effectiveness.workflows import DataCatalogEffectivenessWorkflow
 from products.data_catalog.backend.temporal.proposed_metrics.activities import list_proposed_metrics_teams
 from products.data_catalog.backend.temporal.proposed_metrics.types import (
+    DeleteExpiredInput,
     ProposedMetricsInput,
     SuggestTeamInput,
     TeamSuggested,
@@ -193,9 +194,13 @@ async def test_a_failed_team_does_not_stop_the_effectiveness_run(environment: Wo
 @pytest.mark.parametrize(
     "team_ids,ran,expected",
     [
-        (None, [1, 2, 3], {"teams": 3, "suggested": 1, "skipped": 1, "failed": 1, "draft_failures": 3}),
-        # Team 7 is not on the compute list, so a start that names it does not run it.
-        ([2, 7], [2], {"teams": 2, "suggested": 1, "skipped": 1, "failed": 0, "draft_failures": 3}),
+        (
+            None,
+            [1, 2, 3],
+            {"teams": 3, "suggested": 1, "skipped": 1, "failed": 1, "draft_failures": 3, "expired": 5},
+        ),
+        # Team 7 is not on the compute list, so a start that names it does not run it. A manual run does not clean up.
+        ([2, 7], [2], {"teams": 2, "suggested": 1, "skipped": 1, "failed": 0, "draft_failures": 3, "expired": 0}),
     ],
 )
 @pytest.mark.asyncio
@@ -204,6 +209,12 @@ async def test_a_failed_team_does_not_stop_the_proposed_metrics_run_and_only_eli
 ) -> None:
     windows: set[tuple[datetime, datetime]] = set()
     teams_run: list[int] = []
+    cutoffs: list[datetime] = []
+
+    @activity.defn(name="data-catalog-proposed-metrics-delete-expired")
+    async def delete_expired(input: DeleteExpiredInput) -> int:
+        cutoffs.append(input.renewed_before)
+        return 5
 
     @activity.defn(name="data-catalog-proposed-metrics-list-teams")
     async def list_teams() -> list[int]:
@@ -223,7 +234,7 @@ async def test_a_failed_team_does_not_stop_the_proposed_metrics_run_and_only_eli
         environment.client,
         task_queue=QUEUE,
         workflows=[DataCatalogProposedMetricsWorkflow],
-        activities=[list_teams, suggest],
+        activities=[delete_expired, list_teams, suggest],
         workflow_runner=UnsandboxedWorkflowRunner(),
     ):
         result = await environment.client.execute_workflow(
@@ -238,6 +249,9 @@ async def test_a_failed_team_does_not_stop_the_proposed_metrics_run_and_only_eli
     # Every team of one run reads the same window.
     [(start, end)] = windows
     assert end - start == timedelta(days=ProposedMetricsInput().lookback_days)
+    assert [timedelta(days=30) <= end - cutoff < timedelta(days=30, minutes=1) for cutoff in cutoffs] == (
+        [True] if team_ids is None else []
+    )
 
 
 @pytest.mark.asyncio
