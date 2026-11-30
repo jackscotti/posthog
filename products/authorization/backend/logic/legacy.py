@@ -79,6 +79,18 @@ def reuse(access: UserAccessControl, permissions: UserPermissions | None = None)
         session.permissions.setdefault(access.user.pk, permissions)
 
 
+def preload(subjects: Sequence[Subject]) -> None:
+    """Load the users of ``subjects`` into the current session with one query."""
+    session = current()
+    if session is None or not session.can_cache():
+        return
+    missing = {subject.user_id for subject in subjects if subject.user_id is not None} - session.users.keys()
+    if not missing:
+        return
+    found = {user.pk: user for user in User.objects.filter(pk__in=missing)}
+    session.users.update({user_id: found.get(user_id) for user_id in missing})
+
+
 def permissions(resource: Resource, subject: Subject | None, context: Context | None) -> frozenset[Action]:
     actions = list(MEMBERSHIP_LEVELS.get(resource.type, RESOURCE_LEVELS))
     results = check([CheckRequest(resource=resource, action=action, subject=subject) for action in actions], context)

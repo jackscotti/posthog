@@ -10,10 +10,11 @@ from unittest.mock import PropertyMock, patch
 
 from django.apps import apps
 from django.contrib.auth.models import AnonymousUser
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Model
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 
 from parameterized import parameterized
 
@@ -327,6 +328,18 @@ class TestCheckMatchesCurrentRules(BaseTest):
             after = authorization.check(resource=resource, action=Action.VIEW, subject=subject)
 
         assert (during, after) == (False, True)
+
+    def test_preloaded_subjects_skip_the_user_lookup(self) -> None:
+        resource = resource_for_object(self.dashboard)
+        subjects = [Subject(user_id=self.user.id), Subject(user_id=self.other_user.id)]
+
+        with authorization.authorization_session():
+            authorization.preload_subjects(subjects)
+            with CaptureQueriesContext(connection) as queries:
+                for subject in subjects:
+                    authorization.check(resource=resource, action=Action.VIEW, subject=subject)
+
+        assert not [query for query in queries.captured_queries if '"posthog_user"."id" = ' in query["sql"]]
 
     def test_session_answers_each_team_with_its_own_rules(self) -> None:
         other_team = Team.objects.create(organization=self.organization, name="Other")

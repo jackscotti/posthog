@@ -317,17 +317,6 @@ class TestCheckSuiteActivities(BaseTest):
         expected = None if unpinnable else [{"subject_type": SubjectType.VIEW, "subject_uuid": str(self.view.id)}]
         assert notify.call_args.kwargs["executed_references"] == expected
 
-    def test_the_checks_of_one_activity_share_one_access_lookup_per_member(self) -> None:
-        first = self._check()
-        second = self._check(column_name="total")
-        suite_run_id = self._fail_checks([first, second])
-
-        notify = self._notify(suite_run_id)
-
-        caches = [call.kwargs["access_cache"] for call in notify.call_args_list]
-        assert len(caches) == 2
-        assert caches[0] is caches[1]
-
     def test_a_check_hard_deleted_after_its_batch_leaves_the_others_notified(self) -> None:
         deleted = self._check()
         survivor = self._check(column_name="total")

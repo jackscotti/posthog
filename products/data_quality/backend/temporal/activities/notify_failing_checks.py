@@ -9,7 +9,7 @@ from posthog.sync import database_sync_to_async_pool
 from posthog.temporal.common.heartbeat import Heartbeater
 from posthog.temporal.common.logger import get_logger
 
-from products.access_control.backend.facade.user_access_control import UserAccessControl
+from products.authorization.backend.facade import api as authorization
 
 from ...facade.enums import CheckRunStatus, CheckSeverity
 from ...logic.notifications import notify_check_started_failing
@@ -34,35 +34,33 @@ def _notify_failing_checks(inputs: NotifyFailingChecksInputs) -> None:
     """
     suite_run = DataQualitySuiteRun.objects.for_team(inputs.team_id).get(id=inputs.suite_run_id)
     runs = _runs_that_started_failing(inputs.team_id, suite_run)
-    access_cache: dict[int, UserAccessControl] = {}
     notified = 0
 
-    for run in runs:
-        check = run.quality_check
-        if check is None or check.failing_since is None:
-            continue
-        started = time.monotonic()
-        recipients = notify_check_started_failing(
-            check,
-            run.failed_row_count,
-            executed_references=run.referenced_subjects,
-            idempotency_key=failing_streak_key(str(check.id), check.failing_since),
-            access_cache=access_cache,
-        )
-        notified += 1
-        LOGGER.info(
-            "Notified a newly failing check",
-            suite_run_id=inputs.suite_run_id,
-            check_id=str(check.id),
-            recipients=recipients,
-            elapsed_ms=int((time.monotonic() - started) * 1000),
-        )
+    with authorization.authorization_session():
+        for run in runs:
+            check = run.quality_check
+            if check is None or check.failing_since is None:
+                continue
+            started = time.monotonic()
+            recipients = notify_check_started_failing(
+                check,
+                run.failed_row_count,
+                executed_references=run.referenced_subjects,
+                idempotency_key=failing_streak_key(str(check.id), check.failing_since),
+            )
+            notified += 1
+            LOGGER.info(
+                "Notified a newly failing check",
+                suite_run_id=inputs.suite_run_id,
+                check_id=str(check.id),
+                recipients=recipients,
+                elapsed_ms=int((time.monotonic() - started) * 1000),
+            )
 
     LOGGER.info(
         "Notified the checks a suite moved into failing",
         suite_run_id=inputs.suite_run_id,
         checks=notified,
-        members=len(access_cache),
     )
 
 

@@ -14,8 +14,8 @@ from posthog.hogql.database.database import unentitled_system_tables
 
 from posthog.models import Team, User
 
-from products.access_control.backend.facade.user_access_control import UserAccessControl
 from products.authorization.backend.facade import api as authorization
+from products.authorization.backend.facade.contracts import Subject
 from products.authorization.backend.facade.enums import Action, ResourceType
 from products.data_modeling.backend.facade import api as data_modeling_facade
 from products.notifications.backend.facade.api import (
@@ -31,7 +31,7 @@ from products.warehouse_sources.backend.facade import api as warehouse_facade
 from ..facade.enums import CheckRunStatus, SubjectType
 from ..models import DataQualityCheck, DataQualityCheckRun, DataQualitySuiteRun
 from . import posthog_tables
-from .access import can_access
+from .access import access_controls_supported, can_access
 from .checks import checks_for_subject
 from .subject_access import (
     NoticeReferences,
@@ -74,7 +74,6 @@ class _WarehouseSubjectResolver(RecipientsResolver):
         referenced_names: list[str] | None = None,
         executed_references: Sequence[dict[str, str]] = (),
         references_unknown: bool = False,
-        access_cache: dict[int, UserAccessControl] | None = None,
     ) -> None:
         self._team = team
         self._subject_type = subject_type
@@ -82,25 +81,13 @@ class _WarehouseSubjectResolver(RecipientsResolver):
         self._referenced_names = referenced_names or []
         self._executed_references = executed_references
         self._references_unknown = references_unknown
-        # One access-control object per member, reused across both gates below (and the warehouse
-        # database build the referenced-subject gate runs) so a single failing check doesn't rebuild
-        # it -- and its membership, role, and access-control lookups -- once per pass.
-        self._access: dict[int, UserAccessControl] = access_cache if access_cache is not None else {}
         self._references: NoticeReferences | None = None
         self._unentitled: frozenset[str] | None = None
-
-    def _access_of(self, user: User) -> UserAccessControl:
-        access = self._access.get(user.id)
-        if access is None:
-            access = UserAccessControl(user, self._team)
-            self._access[user.id] = access
-        return access
 
     def _access_controls_supported(self, user_ids: list[int]) -> bool:
         # When access controls aren't available for the org, the built-in filter lets everyone
         # through and neither gate below can deny anyone; the callers skip their per-member work.
-        sample = User.objects.filter(id__in=user_ids).first()
-        return sample is not None and self._access_of(sample).access_controls_supported
+        return bool(user_ids) and access_controls_supported(self._team)
 
     def resolve(self, target_type: TargetType, target_id: str, team_id: int | None) -> list[int]:
         user_ids = super().resolve(target_type, target_id, team_id)
@@ -114,7 +101,9 @@ class _WarehouseSubjectResolver(RecipientsResolver):
 
         # One session for every member, so each member's user is loaded once for all their checks.
         with authorization.authorization_session():
-            return [user.id for user in User.objects.filter(id__in=user_ids) if self._may_receive(user)]
+            members = list(User.objects.filter(id__in=user_ids))
+            authorization.preload_subjects([Subject(user_id=member.id) for member in members])
+            return [member.id for member in members if self._may_receive(member)]
 
     def _object_gate_applies(self) -> bool:
         return SubjectType(self._subject_type) in _OBJECT_GATED_SUBJECT_TYPES
@@ -125,29 +114,31 @@ class _WarehouseSubjectResolver(RecipientsResolver):
         return bool(self._referenced_names) or bool(self._executed_references) or self._references_unknown
 
     def _may_receive(self, user: User) -> bool:
-        access = self._access_of(user)
-        if not can_access(access, ResourceType.QUERY, Action.VIEW):
+        subject = Subject(user_id=user.id)
+        if not can_access(self._team, subject, ResourceType.QUERY, Action.VIEW):
             return False
-        if self._subject_type == SubjectType.METRIC and not can_access(access, ResourceType.DATA_CATALOG, Action.VIEW):
-            return False
-        if self._subject_type == SubjectType.POSTHOG_TABLE and not can_access(
-            access, ResourceType(posthog_tables.RESOURCE), Action.VIEW
+        if self._subject_type == SubjectType.METRIC and not can_access(
+            self._team, subject, ResourceType.DATA_CATALOG, Action.VIEW
         ):
             return False
-        if self._object_gate_applies() and not self._has_object_access(access):
+        if self._subject_type == SubjectType.POSTHOG_TABLE and not can_access(
+            self._team, subject, ResourceType(posthog_tables.RESOURCE), Action.VIEW
+        ):
+            return False
+        if self._object_gate_applies() and not self._has_object_access(subject):
             return False
         if not self._reference_gate_applies():
             return True
-        if self._references_unknown and can_be_object_denied(access):
+        if self._references_unknown and can_be_object_denied(self._team, subject):
             return False
         return self._gate_of(user).admits(self._notice_references())
 
-    def _has_object_access(self, access: UserAccessControl) -> bool:
+    def _has_object_access(self, subject: Subject) -> bool:
         object_id = UUID(self._subject_uuid)
         allowed_ids = (
-            warehouse_facade.allowed_table_ids(self._team.id, access, ids=[object_id])
+            warehouse_facade.allowed_table_ids_for(self._team.id, subject, ids=[object_id])
             if self._subject_type == SubjectType.TABLE
-            else data_modeling_facade.allowed_saved_query_ids(self._team.id, access, ids=[object_id])
+            else data_modeling_facade.allowed_saved_query_ids_for(self._team.id, subject, ids=[object_id])
         )
         return object_id in allowed_ids
 
@@ -164,7 +155,6 @@ class _WarehouseSubjectResolver(RecipientsResolver):
         return reference_gate(
             self._team,
             user,
-            self._access_of(user),
             references=self._notice_references(),
             unentitled=self._unentitled,
         )
@@ -184,7 +174,6 @@ def notify_check_started_failing(
     *,
     executed_references: Sequence[dict[str, str]] | None = (),
     idempotency_key: str | None = None,
-    access_cache: dict[int, UserAccessControl] | None = None,
 ) -> int:
     """How many members were told. Best-effort: a failure here must never fail the run behind it."""
     try:
@@ -220,7 +209,6 @@ def notify_check_started_failing(
                     referenced_names=referenced_subject_names(team.id, check.check_type, check.config, subject=subject),
                     executed_references=executed_references or (),
                     references_unknown=executed_references is None,
-                    access_cache=access_cache,
                 ),
             )
         )

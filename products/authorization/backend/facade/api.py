@@ -48,6 +48,14 @@ def reuse_current_rules(
     legacy.reuse(user_access_control, user_permissions)
 
 
+def preload_subjects(subjects: Sequence[contracts.Subject], /) -> None:
+    """Load the users of ``subjects`` with one query, so the checks in the current session skip a lookup per user.
+
+    It has no effect outside a session.
+    """
+    legacy.preload(subjects)
+
+
 def synchronize_organization(organization_id: UUID) -> None:
     """Reconcile the organization's authorization graph with committed database state."""
     raise NotImplementedError
