@@ -76,7 +76,6 @@ export function TodaySidePanel(): JSX.Element | null {
             >
                 {activeTab && (
                     <>
-                        {/* Centered in the gap between the scene and the card, the panel's start padding. */}
                         <TodayResizeGrip
                             resizerProps={resizerLogicProps}
                             tooltipSide="inline-start"

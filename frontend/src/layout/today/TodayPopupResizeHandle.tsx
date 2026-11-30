@@ -14,7 +14,6 @@ export function TodayPopupResizeHandle({ resizerProps }: { resizerProps: Resizer
             tooltipDelay={0}
             aria-label="Resize menu"
             data-attr="today-popup-resize"
-            // The popup's border is the line, so only the pill shows, centered on that border.
             className="end-0 z-10 translate-x-1/2 rtl:-translate-x-1/2"
         />
     )

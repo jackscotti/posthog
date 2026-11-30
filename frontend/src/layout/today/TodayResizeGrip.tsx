@@ -27,7 +27,6 @@ export function TodayResizeGrip({
     const { isResizeInProgress } = useValues(logic)
     const { beginResize } = useActions(logic)
     return (
-        // The tooltip follows the pointer along the edge, so it stays beside the spot the user is about to drag.
         <Tooltip trackCursorAxis="y">
             <TooltipTrigger
                 delay={tooltipDelay}
@@ -39,8 +38,6 @@ export function TodayResizeGrip({
                         aria-label={ariaLabel}
                         className={cn(
                             'absolute inset-y-0 z-[var(--z-resizer)] select-none bg-transparent [--quill-resizable-hit-size:0.5rem]',
-                            // A drag turns off pointer events on the page, which drops the grip's hover look, so the
-                            // drag keeps it here.
                             'data-[resizing]:after:bg-[color-mix(in_oklab,var(--primary)_10%,transparent)] data-[resizing]:*:bg-[color-mix(in_oklab,var(--primary)_80%,transparent)]',
                             className
                         )}
