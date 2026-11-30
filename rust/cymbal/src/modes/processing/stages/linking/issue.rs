@@ -14,7 +14,9 @@ use crate::{
         infer_issue_severity, send_fingerprint_issue_state, send_issue_created_notification,
         send_issue_reopened_notification, Issue, IssueFingerprintOverride,
     },
-    metric_consts::{ISSUE_CREATED, ISSUE_LINKER_OPERATOR},
+    metric_consts::{
+        ISSUE_CREATED, ISSUE_LINKER_OPERATOR, ISSUE_RECEIPT_CHECKS, ISSUE_RECEIPT_CONNECTION_WAIT,
+    },
     modes::processing::rules::assignment::{try_assignment_rules, Assignment},
     modes::processing::rules::severity::try_severity_rules,
     modes::processing::team_db_slots::acquire_connection,
@@ -190,7 +192,6 @@ async fn resolve_via_id_cache(
         ctx.app_context.as_ref(),
         input.team_id(),
         issue_id,
-        &fingerprint,
         &input,
         track_receipt,
     )
@@ -213,12 +214,11 @@ async fn load_and_maybe_reopen(
     context: &AppContext,
     team_id: i32,
     issue_id: Uuid,
-    fingerprint: &str,
     event_properties: &ExceptionEvent<Fingerprinted>,
     track_receipt: bool,
 ) -> Result<Option<Issue>, UnhandledError> {
-    let mut conn = context.posthog_pool.acquire().await?;
-    let Some(mut issue) = Issue::load(&mut *conn, team_id, issue_id).await? else {
+    let read_started_at = Instant::now();
+    let Some(issue) = Issue::load(&context.posthog_pool, team_id, issue_id).await? else {
         return Ok(None);
     };
 
@@ -230,40 +230,18 @@ async fn load_and_maybe_reopen(
             );
             Utc::now()
         });
-    let Some(assignment) = reopen_with_assignment(
+    let first_seen = issue.created_at;
+    handle_existing_issue(
         context,
-        &mut conn,
-        &mut issue,
+        issue,
+        first_seen,
+        event_timestamp,
         event_properties,
         track_receipt,
+        read_started_at,
     )
-    .await?
-    else {
-        return Ok(Some(issue));
-    };
-    // Reopened — mirror the side effects from `resolve_issue`'s fast-path reopen branch.
-    send_fingerprint_issue_state(
-        context,
-        &issue,
-        fingerprint,
-        assignment.as_ref(),
-        issue.created_at,
-    )
-    .await?;
-    let processed_properties: ProcessedExceptionProperties =
-        event_properties.processed_properties(&issue);
-    drop(conn);
-    send_issue_reopened_notification(
-        context,
-        &issue,
-        assignment,
-        processed_properties,
-        event_properties.uuid(),
-        &event_timestamp,
-    )
-    .await?;
-
-    Ok(Some(issue))
+    .await
+    .map(Some)
 }
 
 async fn resolve_issue(
@@ -288,41 +266,21 @@ async fn resolve_issue(
     )
     .await?;
     // Fast path - just fetch the issue directly, and then reopen it if needed
-    let existing_issue = Issue::load_by_fingerprint(&mut *conn, team_id, &fingerprint).await?;
-    if let Some(result) = existing_issue {
-        let (mut issue, fingerprint_first_seen) = result.into_issue();
-        let first_seen_for_state = fingerprint_first_seen.unwrap_or(issue.created_at);
-        if let Some(assignment) = reopen_with_assignment(
+    let read_started_at = Instant::now();
+    if let Some(result) = Issue::load_by_fingerprint(&mut *conn, team_id, &fingerprint).await? {
+        drop(conn);
+        let (issue, fingerprint_first_seen) = result.into_issue();
+        let first_seen = fingerprint_first_seen.unwrap_or(issue.created_at);
+        return handle_existing_issue(
             context,
-            &mut conn,
-            &mut issue,
+            issue,
+            first_seen,
+            event_timestamp,
             event_properties,
             track_receipt,
+            read_started_at,
         )
-        .await?
-        {
-            send_fingerprint_issue_state(
-                context,
-                &issue,
-                &fingerprint,
-                assignment.as_ref(),
-                first_seen_for_state,
-            )
-            .await?;
-            let processed_properties: ProcessedExceptionProperties =
-                event_properties.processed_properties(&issue);
-            drop(conn);
-            send_issue_reopened_notification(
-                context,
-                &issue,
-                assignment,
-                processed_properties,
-                event_properties.uuid(),
-                &event_timestamp,
-            )
-            .await?;
-        }
-        return Ok(issue);
+        .await;
     }
 
     // Slow path - insert a new issue, and then insert the fingerprint override, rolling
@@ -365,119 +323,81 @@ async fn resolve_issue(
     // If we actually inserted a new row for the issue override, commit the transaction,
     // saving both the issue and the override. Otherwise, rollback the transaction, and
     // use the retrieved issue override.
-    let was_created = issue_override.issue_id == issue.id;
-    let mut issue = issue;
-    if !was_created {
+    if issue_override.issue_id != issue.id {
         txn.rollback().await?;
-
-        // Replace the attempt issue with the existing one
-        let mut fingerprint_first_seen = None;
-        if let Some(result) = Issue::load_by_fingerprint(&mut *conn, team_id, &fingerprint).await? {
-            let (existing, first_seen) = result.into_issue();
-            issue = existing;
-            fingerprint_first_seen = first_seen;
-        }
-
-        // Since we just loaded an issue, check if it needs to be reopened
-        let first_seen_for_state = fingerprint_first_seen.unwrap_or(issue.created_at);
-        if let Some(assignment) = reopen_with_assignment(
+        let read_started_at = Instant::now();
+        let (issue, fingerprint_first_seen) =
+            Issue::load_by_fingerprint(&mut *conn, team_id, &fingerprint)
+                .await?
+                .ok_or(sqlx::Error::RowNotFound)?
+                .into_issue();
+        drop(conn);
+        let first_seen = fingerprint_first_seen.unwrap_or(issue.created_at);
+        return handle_existing_issue(
             context,
-            &mut conn,
-            &mut issue,
+            issue,
+            first_seen,
+            event_timestamp,
             event_properties,
             track_receipt,
+            read_started_at,
         )
-        .await?
-        {
-            send_fingerprint_issue_state(
-                context,
-                &issue,
-                &fingerprint,
-                assignment.as_ref(),
-                first_seen_for_state,
-            )
-            .await?;
+        .await;
+    }
 
-            drop(conn);
+    let mut issue = issue;
+    metrics::counter!(ISSUE_CREATED).increment(1);
+    if process_event_severity(
+        &mut txn,
+        &context.team_manager,
+        &mut issue,
+        event_properties,
+    )
+    .await?
+    {
+        severity_source = Some(SeveritySource::Rule);
+    }
+    let assignment =
+        process_event_assignment(&mut txn, &context.team_manager, &issue, event_properties).await?;
 
-            let processed_properties: ProcessedExceptionProperties =
-                event_properties.processed_properties(&issue);
-            send_issue_reopened_notification(
-                context,
-                &issue,
-                assignment,
-                processed_properties,
-                event_properties.uuid(),
-                &event_timestamp,
-            )
-            .await?;
-        }
-    } else {
-        metrics::counter!(ISSUE_CREATED).increment(1);
-        if process_event_severity(
-            &mut txn,
-            &context.team_manager,
-            &mut issue,
-            event_properties,
-        )
-        .await?
-        {
-            severity_source = Some(SeveritySource::Rule);
-        }
-        let assignment =
-            process_event_assignment(&mut txn, &context.team_manager, &issue, event_properties)
-                .await?;
+    let receipt_started_at = Instant::now();
+    let receipt_updated = track_receipt && issue.record_receipt(&mut txn).await?;
+    let processed_properties = event_properties.processed_properties(&issue);
+    // Produce before the commit on purpose. A failure here rolls the transaction back, so the
+    // retry re-runs this whole slow path and produces again. Committing first would leave a
+    // new issue whose fingerprint state never reached ClickHouse: the retry takes the fast
+    // path, finds the issue already active, and `maybe_reopen` returns false, so nothing
+    // re-sends it. Moving this after the commit needs a durable outbox first.
+    send_fingerprint_issue_state(
+        context,
+        &issue,
+        &fingerprint,
+        assignment.as_ref(),
+        event_timestamp,
+    )
+    .await?;
 
-        let receipt_started_at = Instant::now();
-        if track_receipt {
-            issue.record_receipt(&mut txn).await?;
-        }
-        let processed_properties = event_properties.processed_properties(&issue);
-        // Produce before the commit on purpose. A failure here rolls the transaction back, so the
-        // retry re-runs this whole slow path and produces again. Committing first would leave a
-        // new issue whose fingerprint state never reached ClickHouse: the retry takes the fast
-        // path, finds the issue already active, and `maybe_reopen` returns false, so nothing
-        // re-sends it. Moving this after the commit needs a durable outbox first.
-        send_fingerprint_issue_state(
-            context,
-            &issue,
-            &fingerprint,
-            assignment.as_ref(),
-            event_timestamp,
-        )
-        .await?;
+    txn.commit().await?;
+    drop(conn);
+    if receipt_updated {
+        metrics::counter!(ISSUE_RECEIPT_CHECKS, "outcome" => "updated").increment(1);
+        let deadline = context.issue_receipts.deadline(receipt_started_at, 0);
+        context
+            .issue_receipts
+            .remember((team_id, issue.id), deadline)
+            .await;
+    }
 
-        if track_receipt {
-            // Publish the cache entry only after commit, but coalesce any caller that
-            // finds the newly visible issue before the cache entry is published.
-            let committed = context
-                .issue_receipts
-                .record_if_due_since((team_id, issue.id), receipt_started_at, async {
-                    txn.commit().await?;
-                    Ok(())
-                })
-                .await?;
-            if committed.is_none() {
-                return Err(UnhandledError::Other(
-                    "receipt unexpectedly cached for a new issue".to_string(),
-                ));
-            }
-        } else {
-            txn.commit().await?;
-        }
-        drop(conn);
-
-        send_issue_created_notification(
-            context,
-            &issue,
-            assignment,
-            processed_properties,
-            event_properties.uuid(),
-            &event_timestamp,
-            severity_source,
-        )
-        .await?;
-    };
+    send_issue_created_notification(
+        context,
+        &issue,
+        assignment,
+        processed_properties,
+        event_properties.uuid(),
+        &event_timestamp,
+        severity_source,
+    )
+    .await?;
 
     Ok(issue)
 }
@@ -504,58 +424,134 @@ async fn process_event_severity(
     Ok(true)
 }
 
+async fn handle_existing_issue(
+    context: &AppContext,
+    mut issue: Issue,
+    first_seen: DateTime<Utc>,
+    event_timestamp: DateTime<Utc>,
+    event_properties: &ExceptionEvent<Fingerprinted>,
+    track_receipt: bool,
+    read_started_at: Instant,
+) -> Result<Issue, UnhandledError> {
+    if let Some(assignment) = reopen_with_assignment(
+        context,
+        &mut issue,
+        event_properties,
+        track_receipt,
+        read_started_at,
+    )
+    .await?
+    {
+        send_fingerprint_issue_state(
+            context,
+            &issue,
+            event_properties.fingerprint().value(),
+            assignment.as_ref(),
+            first_seen,
+        )
+        .await?;
+        let processed_properties = event_properties.processed_properties(&issue);
+        send_issue_reopened_notification(
+            context,
+            &issue,
+            assignment,
+            processed_properties,
+            event_properties.uuid(),
+            &event_timestamp,
+        )
+        .await?;
+    }
+    Ok(issue)
+}
+
 /// Returns the assignment when the issue was reopened, and None when it was not.
 async fn reopen_with_assignment(
     context: &AppContext,
-    conn: &mut PgConnection,
     issue: &mut Issue,
     event_properties: &ExceptionEvent<Fingerprinted>,
     track_receipt: bool,
+    read_started_at: Instant,
 ) -> Result<Option<Option<Assignment>>, UnhandledError> {
     if track_receipt {
         let receipts = &context.issue_receipts;
         let key = (issue.team_id, issue.id);
         if !receipts.contains(key).await {
-            if let Some(assignment) = receipts
-                .record_if_due(
-                    key,
-                    persist_issue_event(context, conn, issue, event_properties, true),
-                )
-                .await?
-            {
-                return Ok(assignment);
+            let cached_from_read = match issue.receipt_age_ms {
+                Some(age) => {
+                    receipts
+                        .remember(key, receipts.deadline(read_started_at, age))
+                        .await
+                }
+                None => false,
+            };
+            if cached_from_read {
+                metrics::counter!(ISSUE_RECEIPT_CHECKS, "outcome" => "fresh_read").increment(1);
+            } else {
+                if let Some(assignment) = receipts
+                    .record_if_due(key, async {
+                        let write_started_at = Instant::now();
+                        let assignment =
+                            persist_issue_event(context, issue, event_properties, true).await?;
+                        let deadline = receipts.deadline(
+                            write_started_at,
+                            issue.receipt_age_ms.expect("locked receipt check sets age"),
+                        );
+                        Ok((assignment, deadline))
+                    })
+                    .await?
+                {
+                    return Ok(assignment);
+                }
+                // A concurrent fingerprint may have reopened this issue while we waited.
+                *issue = Issue::load(&context.posthog_pool, key.0, key.1)
+                    .await?
+                    .ok_or(sqlx::Error::RowNotFound)?;
             }
-            // A concurrent fingerprint may have reopened this issue while we waited.
-            *issue = Issue::load(&mut *conn, key.0, key.1)
-                .await?
-                .ok_or(sqlx::Error::RowNotFound)?;
         }
     }
     if !issue.can_reopen() {
         return Ok(None);
     }
-    persist_issue_event(context, conn, issue, event_properties, false).await
+    persist_issue_event(context, issue, event_properties, false).await
 }
 
 async fn persist_issue_event(
     context: &AppContext,
-    conn: &mut PgConnection,
     issue: &mut Issue,
     event_properties: &ExceptionEvent<Fingerprinted>,
     record_receipt: bool,
 ) -> Result<Option<Option<Assignment>>, UnhandledError> {
-    let mut txn = Acquire::begin(&mut *conn).await?;
+    let wait_started = Instant::now();
+    let mut conn = acquire_connection(
+        context.team_db_slots.as_deref(),
+        &context.posthog_pool,
+        issue.team_id,
+    )
+    .await?;
     if record_receipt {
-        issue.record_receipt(&mut txn).await?;
+        metrics::histogram!(ISSUE_RECEIPT_CONNECTION_WAIT)
+            .record(wait_started.elapsed().as_secs_f64());
     }
-    if issue.reopen(&mut *txn).await?.is_none() {
-        txn.commit().await?;
-        return Ok(None);
-    }
-    let assignment =
-        process_event_assignment(&mut txn, &context.team_manager, issue, event_properties).await?;
+    let mut txn = conn.begin().await?;
+    let receipt_updated = record_receipt && issue.record_receipt(&mut txn).await?;
+    let assignment = if issue.reopen(&mut *txn).await?.is_some() {
+        Some(
+            process_event_assignment(&mut txn, &context.team_manager, issue, event_properties)
+                .await?,
+        )
+    } else {
+        None
+    };
     txn.commit().await?;
-    Ok(Some(assignment))
+    if record_receipt {
+        let outcome = if receipt_updated {
+            "updated"
+        } else {
+            "not_due"
+        };
+        metrics::counter!(ISSUE_RECEIPT_CHECKS, "outcome" => outcome).increment(1);
+    }
+    Ok(assignment)
 }
 
 async fn process_event_assignment(

@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{error::UnhandledError, types::operator::TeamId};
 
 // The sweep's inactivity cutoff must allow for the full interval between writes.
-const RECEIPT_TTL: Duration = Duration::from_secs(3600);
+pub(crate) const RECEIPT_INTERVAL: Duration = Duration::from_secs(3600);
 
 type ReceiptKey = (TeamId, Uuid);
 
@@ -40,7 +40,7 @@ pub(crate) struct IssueReceiptCache {
 
 impl IssueReceiptCache {
     pub(crate) fn new(capacity: u64) -> Self {
-        Self::with_ttl(capacity, RECEIPT_TTL)
+        Self::with_ttl(capacity, RECEIPT_INTERVAL)
     }
 
     fn with_ttl(capacity: u64, ttl: Duration) -> Self {
@@ -57,29 +57,44 @@ impl IssueReceiptCache {
         self.entries.get(&key).await.is_some()
     }
 
+    pub(super) fn deadline(&self, checked_since: Instant, age_ms: i64) -> Instant {
+        checked_since
+            + self
+                .ttl
+                .saturating_sub(Duration::from_millis(age_ms.max(0) as u64))
+    }
+
+    pub(super) async fn remember(&self, key: ReceiptKey, expires_at: Instant) -> bool {
+        if expires_at <= Instant::now() {
+            return false;
+        }
+        self.entries
+            .get_with(key, async {
+                EntryWithDeadline {
+                    value: (),
+                    expires_at,
+                }
+            })
+            .await
+            .expires_at
+            > Instant::now()
+    }
+
     pub(super) async fn record_if_due<T>(
         &self,
         key: ReceiptKey,
-        commit: impl Future<Output = Result<T, UnhandledError>>,
-    ) -> Result<Option<T>, UnhandledError> {
-        self.record_if_due_since(key, Instant::now(), commit).await
-    }
-
-    pub(super) async fn record_if_due_since<T>(
-        &self,
-        key: ReceiptKey,
-        started_at: Instant,
-        commit: impl Future<Output = Result<T, UnhandledError>>,
+        commit: impl Future<Output = Result<(T, Instant), UnhandledError>>,
     ) -> Result<Option<T>, UnhandledError> {
         let mut committed = None;
         // Only the writer owns the transition result and can publish its reopen side effects.
         // A slow commit must not extend the window beyond the sweep's grace period.
         self.entries
             .try_get_with(key, async {
-                committed = Some(commit.await?);
+                let (result, expires_at) = commit.await?;
+                committed = Some(result);
                 Ok(EntryWithDeadline {
                     value: (),
-                    expires_at: started_at + self.ttl,
+                    expires_at,
                 })
             })
             .await
@@ -103,7 +118,7 @@ mod tests {
         let (commit, committed) = oneshot::channel();
         let mut writer = pin!(cache.record_if_due(key, async {
             committed.await.unwrap();
-            Ok(42)
+            Ok((42, Instant::now() + RECEIPT_INTERVAL))
         }));
         assert!(futures::poll!(&mut writer).is_pending());
         let mut waiter = pin!(cache.record_if_due::<()>(key, async {
@@ -123,15 +138,33 @@ mod tests {
     async fn a_slow_commit_does_not_extend_the_receipt_window() {
         let cache = IssueReceiptCache::new(10);
         let key = (1, Uuid::nil());
-        let started_at = Instant::now() - RECEIPT_TTL;
+        let started_at = Instant::now() - RECEIPT_INTERVAL;
+        let deadline = cache.deadline(started_at, 0);
         assert_eq!(
             cache
-                .record_if_due_since(key, started_at, async { Ok(42) })
+                .record_if_due(key, async { Ok((42, deadline)) })
                 .await
                 .unwrap(),
             Some(42)
         );
         assert!(!cache.contains(key).await);
+    }
+
+    #[tokio::test]
+    async fn a_fresh_read_only_caches_its_remaining_time() {
+        let cache = IssueReceiptCache::new(10);
+        let key = (1, Uuid::nil());
+        let checked_since = Instant::now() - Duration::from_secs(60);
+        assert!(
+            !cache
+                .remember(key, cache.deadline(checked_since, 3_550_000))
+                .await
+        );
+        assert!(
+            cache
+                .remember(key, cache.deadline(checked_since, 3_500_000))
+                .await
+        );
     }
 
     #[tokio::test]
@@ -144,14 +177,22 @@ mod tests {
         assert!(failed.is_err());
         assert!(!cache.contains(key).await);
         assert_eq!(
-            cache.record_if_due(key, async { Ok(42) }).await.unwrap(),
+            cache
+                .record_if_due(key, async { Ok((42, cache.deadline(Instant::now(), 0))) })
+                .await
+                .unwrap(),
             Some(42)
         );
 
         let cache = IssueReceiptCache::with_ttl(10, Duration::ZERO);
         for value in [1, 2] {
             assert_eq!(
-                cache.record_if_due(key, async { Ok(value) }).await.unwrap(),
+                cache
+                    .record_if_due(key, async {
+                        Ok((value, cache.deadline(Instant::now(), 0)))
+                    })
+                    .await
+                    .unwrap(),
                 Some(value)
             );
         }

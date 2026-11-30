@@ -572,6 +572,46 @@ async fn issue_receipt_reopens_after_sweep_wins_issue_lock(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "./tests/test_migrations")]
+async fn issue_receipt_already_fresh_does_not_take_the_issue_lock(db: PgPool) {
+    let harness = TestHarness::new(db.clone());
+    let mut input = make_event(vec![make_exception("TypeError", "cannot read property")]);
+    let (status, body): (_, SuccessResponse) = harness.post_event(&input).await;
+    assert!(status.is_success());
+    let issue_id = body.take_properties().issue_id();
+    sqlx::query("INSERT INTO posthog_errortrackingsettings VALUES (1, 7)")
+        .execute(&db)
+        .await
+        .unwrap();
+    let receipt: DateTime<Utc> = sqlx::query_scalar(
+        "UPDATE posthog_errortrackingissue SET last_received_at = clock_timestamp() WHERE id = $1 RETURNING last_received_at",
+    ).bind(issue_id).fetch_one(&db).await.unwrap();
+    let mut lock = db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM posthog_errortrackingissue WHERE id = $1 FOR UPDATE")
+        .bind(issue_id)
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+
+    input.uuid = Uuid::now_v7();
+    let (status, body) = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        harness.post_event::<SuccessResponse>(&input),
+    )
+    .await
+    .expect("a fresh receipt must not wait for the issue lock");
+    assert!(status.is_success());
+    assert_eq!(body.take_properties().issue_id(), issue_id);
+    lock.rollback().await.unwrap();
+    let last_received_at: DateTime<Utc> =
+        sqlx::query_scalar("SELECT last_received_at FROM posthog_errortrackingissue WHERE id = $1")
+            .bind(issue_id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(last_received_at, receipt);
+}
+
+#[sqlx::test(migrations = "./tests/test_migrations")]
 async fn issue_receipt_failure_fails_the_process_request(db: PgPool) {
     let harness = TestHarness::new(db.clone());
     let mut input = make_event(vec![make_exception("TypeError", "cannot read property")]);
