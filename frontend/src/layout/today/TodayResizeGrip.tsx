@@ -1,3 +1,5 @@
+import './TodayResizeGrip.scss'
+
 import { useActions, useValues } from 'kea'
 
 import { ResizeGrip, Tooltip, TooltipContent, TooltipTrigger } from '@posthog/quill'
@@ -36,11 +38,7 @@ export function TodayResizeGrip({
                         data-quill
                         data-resizing={isResizeInProgress || undefined}
                         aria-label={ariaLabel}
-                        className={cn(
-                            'absolute inset-y-0 z-[var(--z-resizer)] select-none bg-transparent [--quill-resizable-hit-size:0.5rem]',
-                            'data-[resizing]:after:bg-[color-mix(in_oklab,var(--primary)_10%,transparent)] data-[resizing]:*:bg-[color-mix(in_oklab,var(--primary)_80%,transparent)]',
-                            className
-                        )}
+                        className={cn('TodayResizeGrip absolute inset-y-0 z-[var(--z-resizer)]', className)}
                         data-attr={dataAttr}
                         onMouseDown={(event) => {
                             if (event.button === 0) {
