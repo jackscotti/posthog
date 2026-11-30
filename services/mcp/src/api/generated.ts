@@ -122175,7 +122175,7 @@ export namespace Schemas {
     export type SendEmailHeaders = {[key: string]: string} | null;
 
     /**
-     * Tags for the email your code rendered, as an object of name and value, such as `{"plan": "pro"}`: up to 10, each of letters, numbers, `_` and `-`. PostHog adds them as `$email_tags` to the email's sent, delivered, opened, clicked and bounced events, so you can filter and break down by them.
+     * Tags for the email your code rendered, as an object of name and value, such as `{"plan": "pro"}`: up to 10, each of letters, numbers, `_` and `-`. PostHog adds them as `$email_tags` to the email's sent, delivered, opened, clicked and bounced events. Break down by one with `properties.$email_tags.plan`.
      * @nullable
      */
     export type SendEmailTags = {[key: string]: string} | null;
@@ -122233,7 +122233,7 @@ export namespace Schemas {
          */
       headers?: SendEmailHeaders;
       /**
-         * Tags for the email your code rendered, as an object of name and value, such as `{"plan": "pro"}`: up to 10, each of letters, numbers, `_` and `-`. PostHog adds them as `$email_tags` to the email's sent, delivered, opened, clicked and bounced events, so you can filter and break down by them.
+         * Tags for the email your code rendered, as an object of name and value, such as `{"plan": "pro"}`: up to 10, each of letters, numbers, `_` and `-`. PostHog adds them as `$email_tags` to the email's sent, delivered, opened, clicked and bounced events. Break down by one with `properties.$email_tags.plan`.
          * @nullable
          */
       tags?: SendEmailTags;

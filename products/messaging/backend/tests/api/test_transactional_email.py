@@ -2084,6 +2084,7 @@ class TestTransactionalEmail(APIBaseTest):
             ("bcc", {"bcc": "hidden@example.com"}),
             ("attachments", {"attachments": TWO_FILES}),
             ("headers", {"headers": {"X-Entity-Ref-ID": "order-1"}}),
+            ("tags", {"tags": {"plan": "pro"}}),
             ("category", {"category": "newsletter"}),
         ]
     )

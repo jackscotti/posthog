@@ -340,6 +340,7 @@ class TestCodeSendFieldRefusals(SimpleTestCase):
             ("empty_lists", {"cc": [], "bcc": [], "attachments": []}),
             ("ten_addresses", {"bcc": [f"user{i}@example.com" for i in range(10)]}),
             ("ten_attachments", {"attachments": [_attachment()] * 10}),
+            ("ten_tags_at_their_longest", {"tags": {f"{i}{'n' * 63}": "v" * 256 for i in range(10)}}),
         ]
     )
     def test_accepts_extra_fields_at_their_limits(self, _name: str, fields: dict[str, Any]) -> None:
