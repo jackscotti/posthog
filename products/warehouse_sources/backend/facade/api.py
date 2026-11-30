@@ -172,6 +172,8 @@ _LAZY = {
     "reconcile_github_repositories": "github_warehouse_repos",
 }
 
+_ALLOWED_TABLE_IDS_KEY = "warehouse_sources.allowed_table_ids"
+
 
 def __getattr__(name: str):
     module = _LAZY.get(name)
@@ -639,10 +641,20 @@ def allowed_table_ids_for(
 ) -> frozenset[UUID]:
     """The queryable tables ``subject`` may take ``action`` on, checked through the authorization SDK.
 
-    ``ids`` narrows the tables checked. ``None`` checks every table; an empty collection checks none.
+    ``ids`` narrows the tables checked. ``None`` checks every table, once per authorization session; an
+    empty collection checks none.
     """
-    if ids is not None and not ids:
-        return frozenset()
+    if ids is None:
+        return authorization.remember_ids_in_session(
+            (_ALLOWED_TABLE_IDS_KEY, team_id, subject, action),
+            lambda: _checked_table_ids(team_id, subject, action, None),
+        )
+    return _checked_table_ids(team_id, subject, action, ids) if ids else frozenset()
+
+
+def _checked_table_ids(
+    team_id: int, subject: Subject | None, action: Action, ids: Collection[UUID] | None
+) -> frozenset[UUID]:
     candidates = _DataWarehouseTable.raw_objects.queryable().filter(team_id=team_id)
     if ids is not None:
         candidates = candidates.filter(id__in=ids)

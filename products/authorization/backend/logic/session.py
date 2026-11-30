@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from django.db import connection, transaction
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from products.access_control.backend.facade.user_access_control import UserAccessControl
 
 PrincipalKey = tuple[str, int]
+T = TypeVar("T")
 
 
 @frozen(frozen=False)
@@ -35,6 +36,7 @@ class Session:
     # Rules that a view loaded for an organization without a team, by principal and organization id.
     organization_access: dict[tuple[PrincipalKey, str], UserAccessControl] = field(default_factory=dict)
     permissions: dict[int, UserPermissions] = field(default_factory=dict)
+    results: dict[Hashable, object] = field(default_factory=dict)
     uncommitted: bool = False
 
     def clear(self) -> None:
@@ -42,6 +44,7 @@ class Session:
         self.access.clear()
         self.organization_access.clear()
         self.permissions.clear()
+        self.results.clear()
 
     def committed(self) -> None:
         self.clear()
@@ -74,6 +77,15 @@ def scope(principal: Callable[[], Any] | None = None) -> Iterator[Session]:
         yield opened
     finally:
         _current.reset(token)
+
+
+def remember(key: Hashable, compute: Callable[[], T]) -> T:
+    session = _current.get()
+    if session is None or not session.can_cache():
+        return compute()
+    if key not in session.results:
+        session.results[key] = compute()
+    return cast(T, session.results[key])
 
 
 def invalidate(**_: Any) -> None:

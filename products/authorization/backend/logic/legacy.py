@@ -91,6 +91,14 @@ def preload(subjects: Sequence[Subject]) -> None:
     session.users.update({user_id: found.get(user_id) for user_id in missing})
 
 
+def current_rules(team_id: int, subject: Subject) -> UserAccessControl | None:
+    session = current()
+    if session is None or not session.can_cache():
+        return None
+    principal = _principal(session, subject)
+    return _access(session, principal, team_id) if isinstance(principal, User) else None
+
+
 def permissions(resource: Resource, subject: Subject | None, context: Context | None) -> frozenset[Action]:
     actions = list(MEMBERSHIP_LEVELS.get(resource.type, RESOURCE_LEVELS))
     results = check([CheckRequest(resource=resource, action=action, subject=subject) for action in actions], context)

@@ -10,7 +10,7 @@ Each function raises NotImplementedError until its logic lands.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, overload
 from uuid import UUID
@@ -54,6 +54,16 @@ def preload_subjects(subjects: Sequence[contracts.Subject], /) -> None:
     It has no effect outside a session.
     """
     legacy.preload(subjects)
+
+
+def remember_ids_in_session(key: Hashable, compute: Callable[[], frozenset[UUID]]) -> frozenset[UUID]:
+    """Return ``compute()``, kept under ``key`` until the session ends or an access rule changes. Outside a session it computes every time."""
+    return session.remember(key, compute)
+
+
+def current_rules(*, team_id: int, subject: contracts.Subject) -> UserAccessControl | None:
+    """The access rules the current session holds for ``subject`` in ``team_id``, for code that still reads them directly. None outside a session."""
+    return legacy.current_rules(team_id, subject)
 
 
 def synchronize_organization(organization_id: UUID) -> None:

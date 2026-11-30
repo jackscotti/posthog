@@ -13,6 +13,7 @@ from posthog.models.organization import OrganizationMembership
 
 from products.access_control.backend.facade.user_access_control import AccessControlLevel, UserAccessControl
 from products.access_control.backend.models.access_control import AccessControl
+from products.authorization.backend.facade import api as authorization
 from products.authorization.backend.facade.contracts import Subject
 from products.authorization.backend.facade.enums import Action
 from products.data_warehouse.backend.facade.models import ExternalDataSourceRevenueAnalyticsConfig
@@ -375,7 +376,10 @@ class TestWarehouseSourcesFacade(BaseTest):
         action = Action.VIEW if required_level == "viewer" else Action.EDIT
         expected = frozenset({granted.id, owned.id} | ({self.table.id} if required_level == "viewer" else set()))
         assert api.allowed_table_ids(self.team.id, access, required_level=required_level) == expected
-        assert api.allowed_table_ids_for(self.team.id, subject, action=action) == expected
+        with authorization.authorization_session():
+            assert api.allowed_table_ids_for(self.team.id, subject, action=action) == expected
+            with self.assertNumQueries(0):
+                assert api.allowed_table_ids_for(self.team.id, subject, action=action) == expected
         assert api.allowed_table_ids_for(
             self.team.id, subject, action=action, ids=[granted.id, ungranted.id]
         ) == frozenset({granted.id})

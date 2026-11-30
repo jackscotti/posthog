@@ -30,6 +30,7 @@ from posthog.hogql.database.schema.system import SystemTables
 from posthog.dataclasses import frozen
 from posthog.exceptions_capture import capture_exception
 
+from products.authorization.backend.facade import api as authorization
 from products.authorization.backend.facade.contracts import Subject
 from products.authorization.backend.facade.enums import Action, ResourceType
 from products.data_catalog.backend.facade import api as data_catalog_facade
@@ -51,8 +52,6 @@ from .subjects import resolve_metric_subjects, resolve_subject, resolve_subject_
 
 if TYPE_CHECKING:
     from posthog.models import Team, User
-
-    from products.access_control.backend.facade.user_access_control import UserAccessControl
 
 tracer = trace.get_tracer(__name__)
 
@@ -242,7 +241,11 @@ def reference_gate(
         if reference.subject_type in referenced and (identifier := _as_uuid(reference.subject_uuid)) is not None:
             referenced[reference.subject_type].add(identifier)
     subject = Subject(user_id=user.pk)
-    matcher = DeniedTableMatcher(system_table_denials(team, user, unentitled=unentitled))
+    matcher = DeniedTableMatcher(
+        system_table_denials(
+            team, user, authorization.current_rules(team_id=team.id, subject=subject), unentitled=unentitled
+        )
+    )
     return ReferenceGate(
         readable=ReadableSubjects(
             table_ids=warehouse_facade.allowed_table_ids_for(team.id, subject, ids=referenced[SubjectType.TABLE]),
@@ -372,7 +375,6 @@ def caller_denial_context(
     user: "User",
     *,
     metadata: SubjectMetadata | None = None,
-    user_access_control: "UserAccessControl | None" = None,
 ) -> DenialContext:
     """The caller's denial state, read from their grants. Defers the HogQL database build.
 
@@ -382,6 +384,7 @@ def caller_denial_context(
     """
     try:
         subject = Subject(user_id=user.pk)
+        user_access_control = authorization.current_rules(team_id=team.id, subject=subject)
         metadata = metadata if metadata is not None else subject_metadata(team.id)
         denied = set(system_table_denials(team, user, user_access_control))
         denied.update(unreachable_subject_names(team.id, subject, metadata))

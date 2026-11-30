@@ -231,9 +231,7 @@ class _QualityGatedViewSet(TeamAndOrgViewSetMixin):
         cached = getattr(self, "_denial_context_cache", None)
         if cached is None:
             cached = api.restrict_subject_types(
-                api.caller_denial_context(
-                    self.team, cast(User, self.request.user), user_access_control=self.user_access_control
-                ),
+                api.caller_denial_context(self.team, cast(User, self.request.user)),
                 self._authorized_subject_types(),
             )
             self._denial_context_cache = cached

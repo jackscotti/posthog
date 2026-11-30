@@ -41,6 +41,7 @@ WAREHOUSE_TABLE_ID_PROPERTY = "warehouse_table_id"
 SAVED_QUERY_ACTIVITY_SCOPE = "DataWarehouseSavedQuery"
 UPDATED_ACTIVITY = "updated"
 QUERY_FIELD = "query"
+_ALLOWED_SAVED_QUERY_IDS_KEY = "data_modeling.allowed_saved_query_ids"
 
 if TYPE_CHECKING:
     from products.access_control.backend.facade.user_access_control import AccessControlLevel, UserAccessControl
@@ -257,10 +258,20 @@ def allowed_saved_query_ids_for(
 ) -> frozenset[UUID]:
     """The saved queries ``subject`` may take ``action`` on, checked through the authorization SDK.
 
-    ``ids`` narrows the views checked. ``None`` checks every view; an empty collection checks none.
+    ``ids`` narrows the views checked. ``None`` checks every view, once per authorization session; an
+    empty collection checks none.
     """
-    if ids is not None and not ids:
-        return frozenset()
+    if ids is None:
+        return authorization.remember_ids_in_session(
+            (_ALLOWED_SAVED_QUERY_IDS_KEY, team_id, subject, action),
+            lambda: _checked_saved_query_ids(team_id, subject, action, None),
+        )
+    return _checked_saved_query_ids(team_id, subject, action, ids) if ids else frozenset()
+
+
+def _checked_saved_query_ids(
+    team_id: int, subject: Subject | None, action: Action, ids: Collection[UUID] | None
+) -> frozenset[UUID]:
     candidates = DataWarehouseSavedQuery.objects.filter(team_id=team_id).exclude(deleted=True)
     if ids is not None:
         candidates = candidates.filter(id__in=ids)
