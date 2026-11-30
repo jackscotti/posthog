@@ -173,6 +173,7 @@ class WizardRun(UUIDModel, TeamScopedRootMixin, CreatedMetaFields, UpdatedMetaFi
         ]
 
 
+# nosemgrep: tuple-return-prefer-dataclass -- Django's `choices` contract is (value, label) pairs.
 def wizard_run_artifact_type_choices() -> list[tuple[str, str]]:
     return [(artifact_type.value, artifact_type.value) for artifact_type in WizardRunArtifactType]
 
