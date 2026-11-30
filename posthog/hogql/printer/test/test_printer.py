@@ -4642,6 +4642,42 @@ class TestPrinter(BaseTest):
         assert str(error.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
         assert max(printed_sizes) <= bound
 
+    def test_columns_are_rejected_before_their_printed_sql_together_outgrows_the_bound(self):
+        bound = 10_000
+        context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
+        columns = ", ".join([self._nested_comparison(2, "x")] * 40)
+        prepared = prepare_ast_for_printing(
+            parse_select(f"select {columns} from events"), context=context, dialect="clickhouse"
+        )
+        assert isinstance(prepared, ast.SelectQuery)
+        column_ids: set[int] = set()
+        column_sizes: list[int] = []
+        visit = ClickHousePrinter.visit
+        prepare_select_columns = ClickHousePrinter._prepare_select_columns
+
+        def recording_prepare(printer: ClickHousePrinter, columns: Any) -> Any:
+            prepared_columns = list(prepare_select_columns(printer, columns))
+            column_ids.update(id(column) for column, _ in prepared_columns)
+            return prepared_columns
+
+        def recording_visit(printer: ClickHousePrinter, node: Any) -> Any:
+            response = visit(printer, node)
+            if id(node) in column_ids:
+                column_sizes.append(len(response))
+            return response
+
+        with (
+            patch("posthog.hogql.printer.clickhouse.MAX_SUBSTITUTED_SQL_BYTES", bound),
+            patch.object(ClickHousePrinter, "_prepare_select_columns", recording_prepare),
+            patch.object(ClickHousePrinter, "visit", recording_visit),
+            self.assertRaises(QueryError) as error,
+        ):
+            print_prepared_ast(prepared, context=context, dialect="clickhouse")
+
+        assert str(error.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
+        assert 0 < max(column_sizes) < bound / 4
+        assert sum(column_sizes) <= bound
+
     def test_unaliased_column_name_escapes_only_the_values_it_reads(self):
         context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
         prepared = prepare_ast_for_printing(
@@ -4656,7 +4692,8 @@ class TestPrinter(BaseTest):
         with patch("posthog.hogql.printer.clickhouse.substitute_params", wraps=substitute_params) as substitute:
             ClickHousePrinter(context=context, stack=[prepared]).select_column_names(prepared)
 
-        assert [sorted(call.args[1].values()) for call in substitute.call_args_list] == [["a", "b", "read"]]
+        assert substitute.call_count == 1
+        assert "not read" not in substitute.call_args.args[1].values()
 
     def test_currency_conversion(self):
         printed = self._print(

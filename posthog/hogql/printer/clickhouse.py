@@ -218,6 +218,7 @@ class ClickHousePrinter(BasePrinter):
     _reads_native_events_table: bool = False
     _unmasked_blob_type: ast.FieldType | None = None
     _visit_depth: int = 0
+    _held_sql_bytes: int = 0
 
     def visit_cte(self, node: ast.CTE):
         if node.materialized is False:
@@ -525,14 +526,18 @@ class ClickHousePrinter(BasePrinter):
     def visit(self, node: AST | None):
         if node is None:
             return ""
+        # The SQL of finished siblings stays in memory until their parent joins it, so the bound covers their total.
+        # A nullable comparison prints its left operand twice, so nesting doubles the SQL at each level.
+        held_before = self._held_sql_bytes if self._visit_depth else 0
         self._visit_depth += 1
         try:
             response = super().visit(node)
         finally:
             self._visit_depth -= 1
+            self._held_sql_bytes = held_before
         if isinstance(response, str):
-            # A nullable comparison prints its left operand twice, so nesting doubles the SQL at each level.
-            if len(response) > MAX_SUBSTITUTED_SQL_BYTES:
+            self._held_sql_bytes += len(response)
+            if self._held_sql_bytes > MAX_SUBSTITUTED_SQL_BYTES:
                 raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
             # Not an empty stack: a caller that prints one expression passes the query as the stack.
             if self._visit_depth == 0:
