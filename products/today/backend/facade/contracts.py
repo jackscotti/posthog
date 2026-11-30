@@ -328,6 +328,7 @@ class HighlightContext(Protocol):
     user: "User"
     today: date
     hidden: frozenset[str]
+    scopes: frozenset[str] | None
 
     def allows(self, *required: str) -> bool: ...
 
