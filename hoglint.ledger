@@ -2408,6 +2408,7 @@ no-new-package-cycles	data_modeling	revenue_analytics	1
 no-new-package-cycles	data_modeling	warehouse_sources	1
 no-new-package-cycles	data_quality	data_catalog	1
 no-new-package-cycles	data_quality	data_modeling	1
+no-new-package-cycles	data_quality	today	1
 no-new-package-cycles	data_quality	warehouse_sources	1
 no-new-package-cycles	data_tools	data_modeling	1
 no-new-package-cycles	data_warehouse	batch_exports	1
