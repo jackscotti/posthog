@@ -4642,10 +4642,15 @@ class TestPrinter(BaseTest):
         assert str(error.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
         assert max(printed_sizes) <= bound
 
-    def test_columns_are_rejected_before_their_printed_sql_together_outgrows_the_bound(self):
+    @parameterized.expand(
+        [
+            ("nested_comparisons", ", ".join([_nested_comparison(2, "x")] * 40)),
+            ("non_ascii_aliases", ", ".join(f"{n} AS `{n}{'🦄' * 100}`" for n in range(40))),
+        ]
+    )
+    def test_columns_are_rejected_before_their_printed_sql_together_outgrows_the_bound(self, _name: str, columns: str):
         bound = 10_000
         context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
-        columns = ", ".join([self._nested_comparison(2, "x")] * 40)
         prepared = prepare_ast_for_printing(
             parse_select(f"select {columns} from events"), context=context, dialect="clickhouse"
         )
@@ -4663,7 +4668,7 @@ class TestPrinter(BaseTest):
         def recording_visit(printer: ClickHousePrinter, node: Any) -> Any:
             response = visit(printer, node)
             if id(node) in column_ids:
-                column_sizes.append(len(response))
+                column_sizes.append(len(response.encode("utf-8")))
             return response
 
         with (

@@ -536,7 +536,8 @@ class ClickHousePrinter(BasePrinter):
             self._visit_depth -= 1
             self._held_sql_bytes = held_before
         if isinstance(response, str):
-            self._held_sql_bytes += len(response)
+            # isascii() is constant time on CPython, so only non-ASCII output pays for the encode.
+            self._held_sql_bytes += len(response) if response.isascii() else len(response.encode("utf-8"))
             if self._held_sql_bytes > MAX_SUBSTITUTED_SQL_BYTES:
                 raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
             # Not an empty stack: a caller that prints one expression passes the query as the stack.
