@@ -11631,7 +11631,17 @@
             "list": true,
             "filter": {
                 "kind": "pick",
-                "fields": ["id", "name", "description", "count", "is_static", "created_at"],
+                "fields": [
+                    "id",
+                    "name",
+                    "description",
+                    "count",
+                    "is_static",
+                    "created_at",
+                    "realtime_enabled",
+                    "realtime.state",
+                    "realtime.reason"
+                ],
                 "selectable": false
             },
             "stripNulls": false,
