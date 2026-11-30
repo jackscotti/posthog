@@ -123,6 +123,9 @@ export const notebooksCreateBodyAppDraftOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksCreateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksCreateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksCreateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksCreateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksCreateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -170,6 +173,9 @@ export const notebooksCreateBodyAppPublishedOneBlocksItemInputKindDefault = `aut
 export const notebooksCreateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksCreateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksCreateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksCreateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksCreateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -313,13 +319,13 @@ export const NotebooksCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksCreateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksCreateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(zod.string().max(notebooksCreateBodyAppDraftOneBlocksItemTableColumnsItemMax))
@@ -328,6 +334,11 @@ export const NotebooksCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksCreateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksCreateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(zod.string().max(notebooksCreateBodyAppDraftOneBlocksItemOptionsItemMax))
                                 .max(notebooksCreateBodyAppDraftOneBlocksItemOptionsMax)
@@ -444,13 +455,13 @@ export const NotebooksCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksCreateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksCreateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -461,6 +472,11 @@ export const NotebooksCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksCreateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksCreateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(zod.string().max(notebooksCreateBodyAppPublishedOneBlocksItemOptionsItemMax))
                                 .max(notebooksCreateBodyAppPublishedOneBlocksItemOptionsMax)
@@ -550,6 +566,9 @@ export const notebooksUpdateBodyAppDraftOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksUpdateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksUpdateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksUpdateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksUpdateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksUpdateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -597,6 +616,9 @@ export const notebooksUpdateBodyAppPublishedOneBlocksItemInputKindDefault = `aut
 export const notebooksUpdateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksUpdateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksUpdateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksUpdateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksUpdateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -740,13 +762,13 @@ export const NotebooksUpdateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksUpdateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksUpdateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(zod.string().max(notebooksUpdateBodyAppDraftOneBlocksItemTableColumnsItemMax))
@@ -755,6 +777,11 @@ export const NotebooksUpdateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksUpdateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksUpdateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(zod.string().max(notebooksUpdateBodyAppDraftOneBlocksItemOptionsItemMax))
                                 .max(notebooksUpdateBodyAppDraftOneBlocksItemOptionsMax)
@@ -871,13 +898,13 @@ export const NotebooksUpdateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksUpdateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksUpdateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -888,6 +915,11 @@ export const NotebooksUpdateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksUpdateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksUpdateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(zod.string().max(notebooksUpdateBodyAppPublishedOneBlocksItemOptionsItemMax))
                                 .max(notebooksUpdateBodyAppPublishedOneBlocksItemOptionsMax)
@@ -977,6 +1009,9 @@ export const notebooksPartialUpdateBodyAppDraftOneBlocksItemTableColumnsItemMax 
 
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -1024,6 +1059,9 @@ export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemInputKindDefault
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -1167,13 +1205,13 @@ export const NotebooksPartialUpdateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -1184,6 +1222,11 @@ export const NotebooksPartialUpdateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(zod.string().max(notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionsItemMax))
                                 .max(notebooksPartialUpdateBodyAppDraftOneBlocksItemOptionsMax)
@@ -1300,13 +1343,13 @@ export const NotebooksPartialUpdateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -1319,6 +1362,11 @@ export const NotebooksPartialUpdateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod.string().max(notebooksPartialUpdateBodyAppPublishedOneBlocksItemOptionsItemMax)
@@ -1402,6 +1450,9 @@ export const notebooksAppPreviewCreateBodyBlocksItemInputKindDefault = `auto`
 export const notebooksAppPreviewCreateBodyBlocksItemTableColumnsItemMax = 80
 
 export const notebooksAppPreviewCreateBodyBlocksItemTableColumnsMax = 9
+
+export const notebooksAppPreviewCreateBodyBlocksItemOptionColumnDefault = ``
+export const notebooksAppPreviewCreateBodyBlocksItemOptionColumnMax = 256
 
 export const notebooksAppPreviewCreateBodyBlocksItemOptionsItemMax = 1000
 
@@ -1487,19 +1538,24 @@ export const NotebooksAppPreviewCreateBody = /* @__PURE__ */ zod.object({
                     .default(notebooksAppPreviewCreateBodyBlocksItemVariableDefault)
                     .describe('Notebook variable controlled by an input.'),
                 input_kind: zod
-                    .enum(['auto', 'select', 'slider', 'table'])
+                    .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                     .describe(
-                        '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                        '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                     )
                     .default(notebooksAppPreviewCreateBodyBlocksItemInputKindDefault)
                     .describe(
-                        'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                        'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                     ),
                 table_columns: zod
                     .array(zod.string().max(notebooksAppPreviewCreateBodyBlocksItemTableColumnsItemMax))
                     .max(notebooksAppPreviewCreateBodyBlocksItemTableColumnsMax)
                     .optional()
                     .describe('Additional list variables displayed alongside the first column of a table input.'),
+                option_column: zod
+                    .string()
+                    .max(notebooksAppPreviewCreateBodyBlocksItemOptionColumnMax)
+                    .default(notebooksAppPreviewCreateBodyBlocksItemOptionColumnDefault)
+                    .describe('Column supplying choices for a query dropdown.'),
                 options: zod
                     .array(zod.string().max(notebooksAppPreviewCreateBodyBlocksItemOptionsItemMax))
                     .max(notebooksAppPreviewCreateBodyBlocksItemOptionsMax)
@@ -1772,6 +1828,9 @@ export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemTableColumnsIt
 
 export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -1819,6 +1878,9 @@ export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemInputKindD
 export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -1962,13 +2024,13 @@ export const NotebooksKernelExecuteCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -1981,6 +2043,11 @@ export const NotebooksKernelExecuteCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelExecuteCreateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod
@@ -2101,13 +2168,13 @@ export const NotebooksKernelExecuteCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -2122,6 +2189,11 @@ export const NotebooksKernelExecuteCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelExecuteCreateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod
@@ -2243,6 +2315,9 @@ export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemTableColumnsIt
 
 export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -2290,6 +2365,9 @@ export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemInputKindD
 export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -2433,13 +2511,13 @@ export const NotebooksKernelRestartCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelRestartCreateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelRestartCreateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -2452,6 +2530,11 @@ export const NotebooksKernelRestartCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelRestartCreateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod
@@ -2572,13 +2655,13 @@ export const NotebooksKernelRestartCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -2593,6 +2676,11 @@ export const NotebooksKernelRestartCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelRestartCreateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod
@@ -2686,6 +2774,9 @@ export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemTableColumnsItem
 
 export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -2733,6 +2824,9 @@ export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemInputKindDef
 export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksKernelStartCreateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -2876,13 +2970,13 @@ export const NotebooksKernelStartCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelStartCreateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelStartCreateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -2895,6 +2989,11 @@ export const NotebooksKernelStartCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod.string().max(notebooksKernelStartCreateBodyAppDraftOneBlocksItemOptionsItemMax)
@@ -3013,13 +3112,13 @@ export const NotebooksKernelStartCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelStartCreateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelStartCreateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -3032,6 +3131,11 @@ export const NotebooksKernelStartCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelStartCreateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelStartCreateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod
@@ -3125,6 +3229,9 @@ export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemTableColumnsItemM
 
 export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemTableColumnsMax = 9
 
+export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionColumnMax = 256
+
 export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionsItemMax = 1000
 
 export const notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionsMax = 100
@@ -3172,6 +3279,9 @@ export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemInputKindDefa
 export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
 
 export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemTableColumnsMax = 9
+
+export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemOptionColumnDefault = ``
+export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemOptionColumnMax = 256
 
 export const notebooksKernelStopCreateBodyAppPublishedOneBlocksItemOptionsItemMax = 1000
 
@@ -3315,13 +3425,13 @@ export const NotebooksKernelStopCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelStopCreateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelStopCreateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -3334,6 +3444,11 @@ export const NotebooksKernelStopCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod.string().max(notebooksKernelStopCreateBodyAppDraftOneBlocksItemOptionsItemMax)
@@ -3452,13 +3567,13 @@ export const NotebooksKernelStopCreateBody = /* @__PURE__ */ zod.object({
                                 .default(notebooksKernelStopCreateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksKernelStopCreateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -3471,6 +3586,11 @@ export const NotebooksKernelStopCreateBody = /* @__PURE__ */ zod.object({
                                 .describe(
                                     'Additional list variables displayed alongside the first column of a table input.'
                                 ),
+                            option_column: zod
+                                .string()
+                                .max(notebooksKernelStopCreateBodyAppPublishedOneBlocksItemOptionColumnMax)
+                                .default(notebooksKernelStopCreateBodyAppPublishedOneBlocksItemOptionColumnDefault)
+                                .describe('Column supplying choices for a query dropdown.'),
                             options: zod
                                 .array(
                                     zod

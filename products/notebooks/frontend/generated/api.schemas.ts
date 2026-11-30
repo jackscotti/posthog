@@ -731,6 +731,7 @@ export const NotebookAppBlockKindEnumApi = {
 /**
  * * `auto` - Automatic
  * * `select` - Dropdown
+ * * `query_select` - Query dropdown
  * * `slider` - Slider
  * * `table` - Editable table
  */
@@ -739,6 +740,7 @@ export type NotebookAppInputKindEnumApi = (typeof NotebookAppInputKindEnumApi)[k
 export const NotebookAppInputKindEnumApi = {
     Auto: 'auto',
     Select: 'select',
+    QuerySelect: 'query_select',
     Slider: 'slider',
     Table: 'table',
 } as const
@@ -811,6 +813,7 @@ export interface NotebookAppBlockApi {
      *
      * * `auto` - Automatic
      * * `select` - Dropdown
+     * * `query_select` - Query dropdown
      * * `slider` - Slider
      * * `table` - Editable table */
     input_kind?: NotebookAppInputKindEnumApi
@@ -820,6 +823,11 @@ export interface NotebookAppBlockApi {
      * @items.maxLength 80
      */
     table_columns?: string[]
+    /**
+     * Column supplying choices for a query dropdown.
+     * @maxLength 256
+     */
+    option_column?: string
     /**
      * Allowed values for a dropdown.
      * @maxItems 100
