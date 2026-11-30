@@ -28,11 +28,11 @@ from ..logic.metric_reads import (
     metric_reads_for_ids,
 )
 from ..logic.metric_search import SEARCH_DEFAULT_LIMIT, MetricSearchHit, MetricSearchResult, search_catalog
+from ..logic.metric_suggestion_entries import metric_suggestion_entries_for_reader
 from ..logic.metric_suggestions import (
     ProjectNotEligible,
     ProposedMetricsRunInFlight,
     dismiss_suggestion,
-    metric_suggestions_for_reader,
     proposed_metrics_enabled,
     start_proposed_metrics_run,
 )
@@ -142,7 +142,7 @@ __all__ = [
     "live_metric_ids",
     "live_metric_summaries",
     "metric_names_for_ids",
-    "metric_suggestions_for_reader",
+    "metric_suggestion_entries_for_reader",
     "metric_usage",
     "metrics_for_team",
     "metrics_visible_to_user",
