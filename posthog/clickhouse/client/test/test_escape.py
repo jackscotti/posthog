@@ -5,7 +5,7 @@ import pytest
 from parameterized import parameterized
 
 from posthog.clickhouse.client.connection import MAX_QUERY_SIZE_BYTES
-from posthog.clickhouse.client.escape import substitute_params, substitute_params_for_display, substituted_length
+from posthog.clickhouse.client.escape import substitute_params, substitute_params_for_display, substituted_size
 
 
 class TestSubstituteParams:
@@ -39,10 +39,11 @@ class TestSubstituteParams:
             ("repeated_string", "SELECT %(v)s, %(v)s, %(v)s", {"v": "it's"}),
             ("int_and_escaped_percent", "SELECT %(n)s, '%%', '%%(n)s'", {"n": 12345}),
             ("list", "SELECT %(ids)s", {"ids": [1, 2, 3]}),
+            ("multibyte", "SELECT %(v)s, '🦄'", {"v": "🦄🦄"}),
         ]
     )
-    def test_substituted_length_matches_the_substituted_query(self, _name, query, params):
-        assert substituted_length(query, params) == len(substitute_params(query, params))
+    def test_substituted_size_matches_the_substituted_query_in_utf8_bytes(self, _name, query, params):
+        assert substituted_size(query, params) == len(substitute_params(query, params).encode("utf-8"))
 
     def test_large_insert_payload_still_substitutes(self):
         payload = "x" * (3 * MAX_QUERY_SIZE_BYTES)

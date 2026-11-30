@@ -62,7 +62,7 @@ from posthog.hogql.property_access_types import RestrictedProperty
 from posthog.hogql.query import execute_hogql_query
 from posthog.hogql.test.utils import json_dynamic_read_sql, native_stored_document
 
-from posthog.clickhouse.client.escape import substituted_length
+from posthog.clickhouse.client.escape import substitute_params, substituted_size
 from posthog.clickhouse.client.execute import sync_execute
 from posthog.clickhouse.events_json import TEMPORARY_PROPERTIES_JSON_TYPE
 from posthog.clickhouse.kafka_engine import json_extract_trim_quotes
@@ -4592,33 +4592,71 @@ class TestPrinter(BaseTest):
         assert isinstance(prepared, ast.SelectQuery)
         return ClickHousePrinter(context=context, stack=[prepared]).select_column_names(prepared)
 
-    @parameterized.expand([("query",), ("unaliased_column_names",)])
+    @staticmethod
+    def _nested_comparison(depth: int, value: str) -> str:
+        expr = f"concat('{value}', properties.a)"
+        for _ in range(depth):
+            expr = f"({expr} = properties.b)"
+        return expr
+
+    @parameterized.expand([("query",), ("expression",), ("unaliased_column_names",)])
     def test_query_that_inlines_a_value_too_often_is_rejected(self, shape: str):
-        def nested(depth: int) -> str:
-            expr = f"concat('{'x' * 1_000}', properties.a)"
-            for _ in range(depth):
-                expr = f"({expr} = properties.b)"
-            return expr
+        def run(exprs: list[str], context: HogQLContext) -> str:
+            if shape == "query":
+                return self._print(f"select {', '.join(exprs)} from events", context=context)
+            if shape == "expression":
+                return self._expr(f"tuple({', '.join(exprs)})", context=context)
+            return ", ".join(self._select_column_names(f"select {', '.join(exprs)} from events"))
 
-        small = f"select {nested(2)} from events"
-        large = f"select {nested(2)}, {nested(2)} from events"
-        run: Callable[[str], object]
-        if shape == "query":
-            hogql_context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
-            small_length = substituted_length(self._print(small, context=hogql_context), hogql_context.values)
-            run = self._print
-        else:
-            small_length = len(self._select_column_names(small)[0])
-            run = self._select_column_names
+        nested = self._nested_comparison(2, "x" * 1_000)
+        context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
+        small_size = substituted_size(run([nested], context), context.values)
         # The value repeats once per nested comparison, so the inlined SQL is several times its placeholder form.
-        assert small_length > 4_000
+        assert small_size > 4_000
 
-        with patch("posthog.hogql.printer.clickhouse.MAX_SUBSTITUTED_SQL_LENGTH", small_length * 3 // 2):
-            run(small)
-            with self.assertRaises(QueryError) as context:
-                run(large)
+        with patch("posthog.hogql.printer.clickhouse.MAX_SUBSTITUTED_SQL_BYTES", small_size * 3 // 2):
+            run([nested], HogQLContext(team_id=self.team.pk, enable_select_queries=True))
+            with self.assertRaises(QueryError) as error:
+                run([nested, nested], HogQLContext(team_id=self.team.pk, enable_select_queries=True))
 
-        assert str(context.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
+        assert str(error.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
+
+    def test_nested_comparisons_are_rejected_before_their_placeholder_form_outgrows_the_bound(self):
+        bound = 10_000
+        printed_sizes: list[int] = []
+        visit = ClickHousePrinter.visit
+
+        def recording_visit(printer: ClickHousePrinter, node: Any) -> Any:
+            response = visit(printer, node)
+            if isinstance(response, str):
+                printed_sizes.append(len(response))
+            return response
+
+        with (
+            patch("posthog.hogql.printer.clickhouse.MAX_SUBSTITUTED_SQL_BYTES", bound),
+            patch.object(ClickHousePrinter, "visit", recording_visit),
+            self.assertRaises(QueryError) as error,
+        ):
+            self._print(f"select {self._nested_comparison(14, 'x')} from events")
+
+        assert str(error.exception) == SUBSTITUTED_SQL_TOO_LARGE_ERROR
+        assert max(printed_sizes) <= bound
+
+    def test_unaliased_column_name_escapes_only_the_values_it_reads(self):
+        context = HogQLContext(team_id=self.team.pk, enable_select_queries=True)
+        prepared = prepare_ast_for_printing(
+            parse_select(f"select {self._nested_comparison(1, 'read')} from events where event = 'not read'"),
+            context=context,
+            dialect="clickhouse",
+        )
+        assert isinstance(prepared, ast.SelectQuery)
+        print_prepared_ast(prepared, context=context, dialect="clickhouse")
+        assert "not read" in context.values.values()
+
+        with patch("posthog.hogql.printer.clickhouse.substitute_params", wraps=substitute_params) as substitute:
+            ClickHousePrinter(context=context, stack=[prepared]).select_column_names(prepared)
+
+        assert [sorted(call.args[1].values()) for call in substitute.call_args_list] == [["a", "b", "read"]]
 
     def test_currency_conversion(self):
         printed = self._print(

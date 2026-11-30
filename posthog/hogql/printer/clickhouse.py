@@ -59,7 +59,7 @@ from posthog.hogql.type_system import infer_tuple_access_constant_type, parse_sq
 from posthog.hogql.visitor import GetFieldsTraverser, clone_expr
 
 from posthog.clickhouse.client.connection import MAX_QUERY_SIZE_BYTES
-from posthog.clickhouse.client.escape import substitute_params, substituted_length
+from posthog.clickhouse.client.escape import placeholder_keys, substitute_params, substituted_size
 from posthog.clickhouse.events_json import TEMPORARY_PROPERTIES_COLUMN
 from posthog.exchange_rate_constants import EXCHANGE_RATE_DECIMAL_PRECISION, EXCHANGE_RATE_DICTIONARY_NAME
 from posthog.uuidt import UUIDT
@@ -204,8 +204,8 @@ _JSON_FUNCTIONS_WITH_TRAILING_TYPE = frozenset({"JSONExtract", "JSONExtractKeysA
 
 # A string constant prints as a short placeholder, and nesting can repeat that placeholder many times, so a small query
 # can render to gigabytes once its values are inlined. ClickHouse rejects a query over MAX_QUERY_SIZE_BYTES, so a
-# valid query never renders longer than this.
-MAX_SUBSTITUTED_SQL_LENGTH = 2 * MAX_QUERY_SIZE_BYTES
+# valid query never renders larger than this.
+MAX_SUBSTITUTED_SQL_BYTES = 2 * MAX_QUERY_SIZE_BYTES
 SUBSTITUTED_SQL_TOO_LARGE_ERROR = "This query is too large to run. Use shorter values, or repeat them less."
 
 
@@ -218,6 +218,7 @@ class ClickHousePrinter(BasePrinter):
     DIALECT_NAME: ClassVar[HogQLDialect] = "clickhouse"
     _reads_native_events_table: bool = False
     _unmasked_blob_type: ast.FieldType | None = None
+    _visit_depth: int = 0
 
     def visit_cte(self, node: ast.CTE):
         if node.materialized is False:
@@ -525,9 +526,21 @@ class ClickHousePrinter(BasePrinter):
     def visit(self, node: AST | None):
         if node is None:
             return ""
-        response = super().visit(node)
-        if len(self.stack) == 0 and isinstance(response, str):
-            self._check_substituted_length(response)
+        self._visit_depth += 1
+        try:
+            response = super().visit(node)
+        finally:
+            self._visit_depth -= 1
+        if isinstance(response, str):
+            # Every node is measured, not only the outermost one, because a nullable comparison prints its left
+            # operand twice. Nested comparisons double the placeholder form at each level, so it can reach gigabytes
+            # before the outermost call returns.
+            if len(response) > MAX_SUBSTITUTED_SQL_BYTES:
+                raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
+            # The outermost call of this printer, not an empty stack: a caller that prints one expression passes
+            # the query as the stack, and that expression is all it inlines.
+            if self._visit_depth == 0:
+                self._check_substituted_size(response)
 
         if len(self.stack) == 0 and self.settings:
             if not isinstance(node, ast.SelectQuery) and not isinstance(node, ast.SelectSetQuery):
@@ -1497,7 +1510,7 @@ class ClickHousePrinter(BasePrinter):
     def select_column_names(self, query: ast.SelectQuery) -> list[str]:
         # ClickHouse names an unaliased expression after the SQL it receives, with bound values inlined.
         names: list[str] = []
-        names_length = 0
+        names_size = 0
         for column, _ in self._prepare_select_columns(query.select):
             if isinstance(column, ast.Alias) and not column.hidden:
                 names.append(column.alias)
@@ -1510,15 +1523,16 @@ class ClickHousePrinter(BasePrinter):
             )
             if re.search(r"%\([^)]*_sensitive\)s", rendered):
                 raise QueryError("An expression that reads sensitive source data needs an explicit alias")
-            names_length = self._check_substituted_length(rendered, names_length)
-            names.append(substitute_params(rendered, self.context.values))
+            names_size = self._check_substituted_size(rendered, names_size)
+            values = {key: self.context.values[key] for key in placeholder_keys(rendered) if key in self.context.values}
+            names.append(substitute_params(rendered, values))
         return names
 
-    def _check_substituted_length(self, printed: str, length_so_far: int = 0) -> int:
-        length = length_so_far + substituted_length(printed, self.context.values)
-        if length > MAX_SUBSTITUTED_SQL_LENGTH:
+    def _check_substituted_size(self, printed: str, size_so_far: int = 0) -> int:
+        size = size_so_far + substituted_size(printed, self.context.values)
+        if size > MAX_SUBSTITUTED_SQL_BYTES:
             raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
-        return length
+        return size
 
     def _get_extra_select_clauses(
         self,

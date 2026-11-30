@@ -54,22 +54,29 @@ def substitute_params(query: str, params: dict[str, Any]) -> str:
     return query % escaped
 
 
-def substituted_length(query: str, params: dict[str, Any]) -> int:
-    """The length `substitute_params` would return, without building that string. A placeholder that repeats inlines
-    its whole value at every repeat, so the result can be far longer than the query."""
-    escaped_lengths: dict[str, int] = {}
-    length = len(query)
+def substituted_size(query: str, params: dict[str, Any]) -> int:
+    """The UTF-8 size in bytes of what `substitute_params` would return, without building that string. A placeholder
+    that repeats inlines its whole value at every repeat, so the result can be far larger than the query."""
+    escaped_sizes: dict[str, int] = {}
+    size = len(query.encode("utf-8"))
     for match in _PLACEHOLDER_OR_ESCAPED_PERCENT.finditer(query):
         key, placeholder = match.group(1), match.group(0)
         if key is None:
-            length -= 1
+            size -= 1
             continue
-        if key not in escaped_lengths:
-            escaped_lengths[key] = (
-                len(str(escape_param_for_clickhouse(params[key]))) if key in params else len(placeholder)
+        placeholder_size = len(placeholder.encode("utf-8"))
+        if key not in escaped_sizes:
+            escaped_sizes[key] = (
+                len(str(escape_param_for_clickhouse(params[key])).encode("utf-8"))
+                if key in params
+                else placeholder_size
             )
-        length += escaped_lengths[key] - len(placeholder)
-    return length
+        size += escaped_sizes[key] - placeholder_size
+    return size
+
+
+def placeholder_keys(query: str) -> set[str]:
+    return {match.group(1) for match in _PLACEHOLDER_OR_ESCAPED_PERCENT.finditer(query) if match.group(1) is not None}
 
 
 def escape_params(params: dict[str, Any]) -> dict[str, str]:
