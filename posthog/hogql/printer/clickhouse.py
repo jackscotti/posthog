@@ -202,9 +202,8 @@ _JSON_KEY_PATH_FUNCTIONS = frozenset(
 _JSON_FUNCTIONS_WITH_TRAILING_TYPE = frozenset({"JSONExtract", "JSONExtractKeysAndValues"})
 
 
-# A string constant prints as a short placeholder, and nesting can repeat that placeholder many times, so a small query
-# can render to gigabytes once its values are inlined. ClickHouse rejects a query over MAX_QUERY_SIZE_BYTES, so a
-# valid query never renders larger than this.
+# A placeholder can repeat many times, so a small query can inline to gigabytes. ClickHouse rejects a query over
+# MAX_QUERY_SIZE_BYTES, so a valid query never inlines to more than this.
 MAX_SUBSTITUTED_SQL_BYTES = 2 * MAX_QUERY_SIZE_BYTES
 SUBSTITUTED_SQL_TOO_LARGE_ERROR = "This query is too large to run. Use shorter values, or repeat them less."
 
@@ -532,13 +531,10 @@ class ClickHousePrinter(BasePrinter):
         finally:
             self._visit_depth -= 1
         if isinstance(response, str):
-            # Every node is measured, not only the outermost one, because a nullable comparison prints its left
-            # operand twice. Nested comparisons double the placeholder form at each level, so it can reach gigabytes
-            # before the outermost call returns.
+            # A nullable comparison prints its left operand twice, so nesting doubles the SQL at each level.
             if len(response) > MAX_SUBSTITUTED_SQL_BYTES:
                 raise QueryError(SUBSTITUTED_SQL_TOO_LARGE_ERROR)
-            # The outermost call of this printer, not an empty stack: a caller that prints one expression passes
-            # the query as the stack, and that expression is all it inlines.
+            # Not an empty stack: a caller that prints one expression passes the query as the stack.
             if self._visit_depth == 0:
                 self._check_substituted_size(response)
 
