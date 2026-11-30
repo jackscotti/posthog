@@ -136,10 +136,9 @@ impl TeamManager {
                     .bind(team_id)
                     .fetch_one(pool)
                     .await?;
-                    Ok::<_, sqlx::Error>(EntryWithDeadline { value, expires_at })
+                    Ok::<_, UnhandledError>(EntryWithDeadline { value, expires_at })
                 })
-                .await
-                .map_err(|error| UnhandledError::Other(error.to_string()))?;
+                .await?;
             if entry.value || entry.expires_at > Instant::now() {
                 return Ok(entry.value);
             }

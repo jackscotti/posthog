@@ -1,6 +1,5 @@
 use std::{
     future::Future,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -97,8 +96,7 @@ impl IssueReceiptCache {
                     expires_at,
                 })
             })
-            .await
-            .map_err(|error: Arc<UnhandledError>| UnhandledError::Other(error.to_string()))?;
+            .await?;
         Ok(committed)
     }
 }
@@ -174,7 +172,7 @@ mod tests {
         let failed = cache
             .record_if_due::<()>(key, async { Err(sqlx::Error::PoolClosed.into()) })
             .await;
-        assert!(failed.is_err());
+        assert!(failed.unwrap_err().is_dependency_unavailable());
         assert!(!cache.contains(key).await);
         assert_eq!(
             cache

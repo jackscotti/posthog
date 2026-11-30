@@ -262,7 +262,7 @@ impl Issue {
     pub(crate) async fn record_receipt(
         &mut self,
         txn: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    ) -> Result<bool, sqlx::Error> {
+    ) -> Result<bool, UnhandledError> {
         // The sweep takes the same row lock. Sample the database clock after acquiring it
         // and return the locked status even when another worker already recorded a receipt.
         let (status, receipt_age_ms, updated): (String, i64, bool) = sqlx::query_as(
@@ -288,8 +288,9 @@ impl Issue {
         .bind(self.team_id)
         .bind(self.id)
         .bind(RECEIPT_INTERVAL.as_secs_f64())
-        .fetch_one(&mut **txn)
-        .await?;
+        .fetch_optional(&mut **txn)
+        .await?
+        .ok_or(UnhandledError::IssueDisappeared)?;
         self.status = IssueStatus::from(status);
         self.receipt_age_ms = Some(receipt_age_ms);
         Ok(updated)

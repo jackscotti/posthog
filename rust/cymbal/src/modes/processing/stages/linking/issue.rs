@@ -121,8 +121,7 @@ impl IssueLinker {
             .try_get_with(key.clone(), async move {
                 resolve_via_id_cache(input_for_load, &ctx_for_load, track_receipt).await
             })
-            .await
-            .map_err(|e: Arc<UnhandledError>| UnhandledError::Other(e.to_string()))?;
+            .await?;
 
         // A batch cache hit can cross the receipt expiry or a change in team opt-in.
         if track_receipt
@@ -155,9 +154,22 @@ async fn resolve_via_id_cache(
     ctx: &LinkingStage,
     track_receipt: bool,
 ) -> Result<Issue, UnhandledError> {
-    let fingerprint = input.fingerprint().value().to_string();
-    let key = (input.team_id(), fingerprint.clone());
+    let key = (input.team_id(), input.fingerprint().value().to_string());
+    for _ in 0..2 {
+        match resolve_via_id_cache_once(&input, ctx, &key, track_receipt).await {
+            Err(error) if error.is_issue_disappeared() => ctx.issue_cache.invalidate(&key).await,
+            result => return result,
+        }
+    }
+    Err(UnhandledError::IssueDisappeared)
+}
 
+async fn resolve_via_id_cache_once(
+    input: &Arc<ExceptionEvent<Fingerprinted>>,
+    ctx: &LinkingStage,
+    key: &(i32, String),
+    track_receipt: bool,
+) -> Result<Issue, UnhandledError> {
     // `try_get_with` only returns the cached value (`Uuid`), so we stash the freshly
     // resolved Issue in a slot when we run the loader ourselves. That lets us reuse it
     // below and skip a redundant `Issue::load` on the cache-miss path.
@@ -175,8 +187,7 @@ async fn resolve_via_id_cache(
             *slot.lock().expect("just_resolved mutex poisoned") = Some(issue);
             Ok::<Uuid, UnhandledError>(id)
         })
-        .await
-        .map_err(|e: Arc<UnhandledError>| UnhandledError::Other(e.to_string()))?;
+        .await?;
 
     // If we ran the loader, the just-resolved Issue is current — return it directly.
     if let Some(issue) = just_resolved
@@ -188,22 +199,15 @@ async fn resolve_via_id_cache(
     }
 
     // Cache hit (or we were deduped against a concurrent caller). Refresh by id.
-    match load_and_maybe_reopen(
+    load_and_maybe_reopen(
         ctx.app_context.as_ref(),
-        input.team_id(),
+        key.0,
         issue_id,
-        &input,
+        input,
         track_receipt,
     )
     .await?
-    {
-        Some(issue) => Ok(issue),
-        None => {
-            // Cached id no longer exists in PG. Invalidate and run the slow path.
-            ctx.issue_cache.invalidate(&key).await;
-            IssueLinker::fetch_or_create_issue(&input, &ctx.app_context, track_receipt).await
-        }
-    }
+    .ok_or(UnhandledError::IssueDisappeared)
 }
 
 // Loads the issue by id (fast PK lookup) and runs the reopen side effects if the issue
@@ -329,7 +333,7 @@ async fn resolve_issue(
         let (issue, fingerprint_first_seen) =
             Issue::load_by_fingerprint(&mut *conn, team_id, &fingerprint)
                 .await?
-                .ok_or(sqlx::Error::RowNotFound)?
+                .ok_or(UnhandledError::IssueDisappeared)?
                 .into_issue();
         drop(conn);
         let first_seen = fingerprint_first_seen.unwrap_or(issue.created_at);
@@ -505,7 +509,7 @@ async fn reopen_with_assignment(
                 // A concurrent fingerprint may have reopened this issue while we waited.
                 *issue = Issue::load(&context.posthog_pool, key.0, key.1)
                     .await?
-                    .ok_or(sqlx::Error::RowNotFound)?;
+                    .ok_or(UnhandledError::IssueDisappeared)?;
             }
         }
     }

@@ -59,23 +59,42 @@ pub enum UnhandledError {
     Poison(String),
     #[error("Resolution incomplete ({code}): {message}")]
     ResolutionIncomplete { code: &'static str, message: String },
+    #[error("The issue disappeared while linking the exception")]
+    IssueDisappeared,
+    #[error(transparent)]
+    Shared(#[from] Arc<UnhandledError>),
     #[error("Unhandled error: {0}")]
     Other(String),
 }
 
 impl UnhandledError {
+    fn unshared(&self) -> &Self {
+        let mut error = self;
+        while let Self::Shared(inner) = error {
+            error = inner.as_ref();
+        }
+        error
+    }
+
+    pub(crate) fn is_issue_disappeared(&self) -> bool {
+        matches!(self.unshared(), Self::IssueDisappeared)
+    }
+
     /// True when the failure stays with its event and does not fail the batch.
     pub fn is_item_failure(&self) -> bool {
         matches!(
-            self,
-            Self::Poison(_) | Self::SerdeError(_) | Self::ResolutionIncomplete { .. }
+            self.unshared(),
+            Self::Poison(_)
+                | Self::SerdeError(_)
+                | Self::ResolutionIncomplete { .. }
+                | Self::IssueDisappeared
         )
     }
 
     /// True when a dependency could not be reached or could not take the work. The events are
     /// not at fault then, so the caller retries the whole request later instead of the events.
     pub fn is_dependency_unavailable(&self) -> bool {
-        match self {
+        match self.unshared() {
             Self::SqlxError(err) => is_postgres_unavailable(err),
             Self::RedisError(err) => is_redis_unavailable(err),
             Self::KafkaProduceError(KafkaProduceError::KafkaProduceCanceled) => true,
@@ -323,8 +342,9 @@ pub fn contain_failure<T>(
         Ok(value) => Ok(Ok(value)),
         Err(err) if err.is_item_failure() => {
             metrics::counter!(EVENT_PROCESSING_FAILURES, "operator" => operator).increment(1);
-            let (code, retriable) = match &err {
+            let (code, retriable) = match err.unshared() {
                 UnhandledError::ResolutionIncomplete { code, .. } => (*code, true),
+                UnhandledError::IssueDisappeared => ("issue_disappeared", true),
                 _ => (codes::INVALID_INPUT, false),
             };
             if retriable {
