@@ -130,6 +130,9 @@ export const notebooksPartialUpdateBodyAppDraftOneBlocksItemTextMax = 20000
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemVariableDefault = ``
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemVariableMax = 80
 
+export const notebooksPartialUpdateBodyAppDraftOneBlocksItemEndVariableDefault = ``
+export const notebooksPartialUpdateBodyAppDraftOneBlocksItemEndVariableMax = 80
+
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemInputKindDefault = `auto`
 export const notebooksPartialUpdateBodyAppDraftOneBlocksItemTableColumnsItemMax = 80
 
@@ -180,6 +183,9 @@ export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemTextMax = 20000
 
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemVariableDefault = ``
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemVariableMax = 80
+
+export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemEndVariableDefault = ``
+export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemEndVariableMax = 80
 
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemInputKindDefault = `auto`
 export const notebooksPartialUpdateBodyAppPublishedOneBlocksItemTableColumnsItemMax = 80
@@ -330,14 +336,19 @@ export const NotebooksPartialUpdateBody = () => zod.object({
                                 .max(notebooksPartialUpdateBodyAppDraftOneBlocksItemVariableMax)
                                 .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
+                            end_variable: zod
+                                .string()
+                                .max(notebooksPartialUpdateBodyAppDraftOneBlocksItemEndVariableMax)
+                                .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemEndVariableDefault)
+                                .describe('End date variable for a date range.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'date_range', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `date_range` - Date range\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksPartialUpdateBodyAppDraftOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `date_range` - Date range\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
@@ -468,14 +479,19 @@ export const NotebooksPartialUpdateBody = () => zod.object({
                                 .max(notebooksPartialUpdateBodyAppPublishedOneBlocksItemVariableMax)
                                 .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemVariableDefault)
                                 .describe('Notebook variable controlled by an input.'),
+                            end_variable: zod
+                                .string()
+                                .max(notebooksPartialUpdateBodyAppPublishedOneBlocksItemEndVariableMax)
+                                .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemEndVariableDefault)
+                                .describe('End date variable for a date range.'),
                             input_kind: zod
-                                .enum(['auto', 'select', 'query_select', 'slider', 'table'])
+                                .enum(['auto', 'select', 'query_select', 'date_range', 'slider', 'table'])
                                 .describe(
-                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    '\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `date_range` - Date range\n\* `slider` - Slider\n\* `table` - Editable table'
                                 )
                                 .default(notebooksPartialUpdateBodyAppPublishedOneBlocksItemInputKindDefault)
                                 .describe(
-                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `slider` - Slider\n\* `table` - Editable table'
+                                    'Control used for an input.\n\n\* `auto` - Automatic\n\* `select` - Dropdown\n\* `query_select` - Query dropdown\n\* `date_range` - Date range\n\* `slider` - Slider\n\* `table` - Editable table'
                                 ),
                             table_columns: zod
                                 .array(
