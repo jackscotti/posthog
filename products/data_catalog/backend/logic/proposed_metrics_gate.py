@@ -102,3 +102,12 @@ def team_may_compute(team_id: int) -> bool:
     """The consent check that every run repeats for each team, because the setting can change after the list was read."""
     organization_id = Team.objects.values_list("organization_id", flat=True).get(id=team_id)
     return any(may_compute(organization) for organization in _consents([organization_id]))
+
+
+def project_is_eligible(team_id: int) -> bool:
+    """The whole rule for one project team: the compute list, the consent and no signed BAA.
+
+    Raises ComputeListUnavailable instead of returning a guess.
+    """
+    organization_id = Team.objects.values_list("organization_id", flat=True).get(id=team_id)
+    return organization_id in eligible_organization_ids(_consents([organization_id]), compute_list())
