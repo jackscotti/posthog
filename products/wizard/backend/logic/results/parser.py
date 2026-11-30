@@ -1,3 +1,4 @@
+import re
 import json
 import math
 from typing import Any
@@ -55,7 +56,8 @@ class ProgramResult:
 def parse_program_result(raw: bytes) -> ProgramResult:
     try:
         decoded = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as error:
+    except (UnicodeDecodeError, ValueError, RecursionError) as error:
+        # Nesting deep enough to exhaust the stack is a bad file, not a bad run.
         raise InvalidProgramResultError("The result file is not valid JSON") from error
 
     if not isinstance(decoded, dict) or not set(decoded).issubset(_RESULT_FIELDS):
@@ -72,7 +74,7 @@ def parse_program_result(raw: bytes) -> ProgramResult:
         raise InvalidProgramResultError("Saving ids must be unique")
 
     return ProgramResult(
-        notebook_short_id=_text(decoded.get("notebook_short_id")),
+        notebook_short_id=_short_id(decoded.get("notebook_short_id")),
         dashboard_ids=_ids(decoded.get("dashboard_ids", [])),
         insight_ids=_ids(decoded.get("insight_ids", [])),
         savings=claims,
@@ -124,6 +126,17 @@ def _text(value: Any, *, max_length: int | None = None) -> str:
     except UnicodeEncodeError as error:
         raise InvalidProgramResultError("Invalid text field") from error
     return value.strip()
+
+
+# Notebook short ids are generated server-side as alphanumeric characters, and the id is
+# interpolated into a request path by the frontend, so nothing else may pass.
+_SHORT_ID = re.compile(r"^[A-Za-z0-9]{1,12}$")
+
+
+def _short_id(value: Any) -> str:
+    if not isinstance(value, str) or not _SHORT_ID.fullmatch(value):
+        raise InvalidProgramResultError("Invalid notebook id")
+    return value
 
 
 def _number(value: Any) -> float:

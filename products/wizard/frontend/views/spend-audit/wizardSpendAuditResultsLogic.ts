@@ -113,7 +113,10 @@ export const wizardSpendAuditResultsLogic = kea<wizardSpendAuditResultsLogicType
             null as string | null,
             {
                 loadNotebookTitle: async () => {
-                    const notebook = await notebooksRetrieve(props.projectId, props.notebook.short_id)
+                    const notebook = await notebooksRetrieve(
+                        props.projectId,
+                        encodeURIComponent(props.notebook.short_id)
+                    )
                     return notebook.title || 'Spend audit notebook'
                 },
             },
