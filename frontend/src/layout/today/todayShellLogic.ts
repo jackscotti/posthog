@@ -47,13 +47,7 @@ export interface TodayView {
 }
 
 /** What showed or hid the sidebar. `navigation` is a page change that hides the unpinned sidebar. */
-export type TodaySidebarToggleSource =
-    | 'rail'
-    | 'shortcut'
-    | 'resizer'
-    | 'pane_header'
-    | 'scene_breadcrumb'
-    | 'navigation'
+export type TodaySidebarToggleSource = 'rail' | 'shortcut' | 'pane_header' | 'scene_breadcrumb' | 'navigation'
 
 export const TODAY_RAIL_WIDTH = 60
 export const TODAY_PHONE_MAX_WIDTH = 768
