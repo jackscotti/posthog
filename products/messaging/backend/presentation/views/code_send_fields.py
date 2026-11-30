@@ -60,7 +60,8 @@ LIST_HEADERS = frozenset({"in-reply-to", "references", "list-unsubscribe", "list
 RESERVED_HEADER_PREFIXES = ("x-posthog-", "x-ses-")
 MAX_TAGS = 10
 # SES tag names and values take these characters only, and PostHog prefixes each name.
-TAG_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# A name starts with a letter or digit, so a JSON parser never reads it as a special key like `__proto__`.
+TAG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 TAG_VALUE = re.compile(r"[A-Za-z0-9_-]{1,256}")
 
 
@@ -276,17 +277,17 @@ class _NamedStringsField(serializers.Field):
     max_items: int
     noun: str
     code: str
+    names_ignore_case = False
 
     def entry_allowed(self, name: str, value: str) -> bool:
         raise NotImplementedError
 
+    def _names(self, data: Mapping[Any, Any]) -> set[str]:
+        return {str(name).lower() for name in data} if self.names_ignore_case else {str(name) for name in data}
+
     def to_internal_value(self, data: Any) -> dict[str, str]:
         # A form field holds a string, not an object, so it is refused instead of read as no entries.
-        if (
-            not isinstance(data, Mapping)
-            or len(data) > self.max_items
-            or len({str(name).lower() for name in data}) < len(data)
-        ):
+        if not isinstance(data, Mapping) or len(data) > self.max_items or len(self._names(data)) < len(data):
             raise serializers.ValidationError(f"PostHog can't send these {self.noun}s.", code=self.code)
         for name, value in data.items():
             if not isinstance(value, str) or not _encodes_as_utf8(value) or not self.entry_allowed(name, value):
@@ -303,6 +304,7 @@ class _NamedStringsField(serializers.Field):
 )
 class CustomHeadersField(_NamedStringsField):
     max_items, noun, code = MAX_CUSTOM_HEADERS, "header", "invalid_header"
+    names_ignore_case = True
 
     def entry_allowed(self, name: str, value: str) -> bool:
         lowered = name.lower()
@@ -407,7 +409,7 @@ _REASONS_BY_CODE = {
     ),
     "invalid_tag": Reason(
         why="PostHog sends each tag to its email provider, which takes only letters, numbers, `_` and `-`.",
-        fix=f"Send at most {MAX_TAGS} tags, each a name of 1 to 64 and a value of 1 to 256 of those characters.",
+        fix=f"Send at most {MAX_TAGS} tags, each a name of 1 to 64 that starts with a letter or digit, and a value of 1 to 256.",
     ),
     "template_key_only": Reason(
         why="A send with `template_id` takes its recipients and content from the template.",

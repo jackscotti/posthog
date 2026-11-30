@@ -251,7 +251,7 @@ export const AcceptedSendSchema = z
             .readonly()
             .optional(),
         tags: z
-            .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), z.string().regex(SES_TAG_VALUE))
+            .record(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/), z.string().regex(SES_TAG_VALUE))
             .refine((tags) => Object.keys(tags).length <= MAX_TAGS, { message: `at most ${MAX_TAGS} tags` })
             .readonly()
             .optional(),

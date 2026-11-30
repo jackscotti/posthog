@@ -1074,8 +1074,8 @@ class TestTransactionalEmail(APIBaseTest):
             ),
             (
                 "tags",
-                {"tags": {"plan": "pro", "flow": "order-shipped"}},
-                {**WELCOME_DELIVERED, "tags": {"plan": "pro", "flow": "order-shipped"}},
+                {"tags": {"plan": "pro", "Plan": "trial", "flow": "order-shipped"}},
+                {**WELCOME_DELIVERED, "tags": {"plan": "pro", "Plan": "trial", "flow": "order-shipped"}},
             ),
             ("key_of_256_characters", {"template_key": "k" * 256}, WELCOME_DELIVERED),
             (
