@@ -170,7 +170,10 @@ export const wizardSpendAuditResultsLogic = kea<wizardSpendAuditResultsLogicType
                 })
                 actions.deleteObjectDone(object, true)
             } catch {
-                lemonToast.error(`Couldn't delete "${object.name}". Try again, or delete it from its own page.`)
+                lemonToast.error(`Couldn't delete "${object.name}". Try again, or delete it from its own page.`, {
+                    // The toast event must not carry the customer's own object name.
+                    capturedMessage: 'Spend audit object deletion failed',
+                })
                 actions.deleteObjectDone(object, false)
             }
         },

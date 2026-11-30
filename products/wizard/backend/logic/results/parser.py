@@ -116,6 +116,13 @@ def _text(value: Any, *, max_length: int | None = None) -> str:
     # Limits match the Wizard's `publish_result` schema, so nothing it accepts is refused here.
     if not isinstance(value, str) or not value.strip() or (max_length is not None and len(value) > max_length):
         raise InvalidProgramResultError("Invalid text field")
+    # JSON escapes let through a NUL and a lone surrogate, and PostgreSQL's jsonb stores neither.
+    if "\x00" in value:
+        raise InvalidProgramResultError("Invalid text field")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise InvalidProgramResultError("Invalid text field") from error
     return value.strip()
 
 
