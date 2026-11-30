@@ -70,6 +70,7 @@ rules:
                               |AEOBrand
                               |AEOCheckBrand
                               |AEOCheckCitation
+                              |AEOCheckKeyword
                               |AEOCheckSearch
                               |AEOCitationCheck
                               |AEOEngineSetting
@@ -162,7 +163,10 @@ rules:
                               |UserInterfaceFragment
                               |Dashboard
                               |DashboardTemplate
+                              |DashboardV2Board
                               |DashboardWidget
+                              |DashboardV2Board
+                              |DashboardV2BoardVersion
                               |TeamHomeTabDashboardConfig
                               |DataColorTheme
                               |DataModelingJob
@@ -471,6 +475,8 @@ rules:
                               |SignalScoutEmission
                               |SignalScoutNote
                               |SignalScoutStructuredOutput
+                              |SignalScoutMessage
+                              |SignalScoutMessageDelivery
                               |SignalScoutPendingTrigger
                               |SignalScoutSuggestionSet
                               |SignalScoutBackgroundBand
@@ -728,7 +734,10 @@ rules:
                         |UserInterfaceFragment
                         |Dashboard
                         |DashboardTemplate
+                        |DashboardV2Board
                         |DashboardWidget
+                        |DashboardV2Board
+                        |DashboardV2BoardVersion
                         |TeamHomeTabDashboardConfig
                         |DataColorTheme
                         |DataModelingJob
@@ -1024,6 +1033,8 @@ rules:
                         |SignalScoutEmission
                         |SignalScoutNote
                         |SignalScoutStructuredOutput
+                        |SignalScoutMessage
+                        |SignalScoutMessageDelivery
                         |SignalScoutPendingTrigger
                         |SignalScoutSuggestionSet
                         |SignalScoutBackgroundBand
@@ -1507,7 +1518,8 @@ rules:
                       metavariable: $MODEL
                       regex: |
                           (?x)(
-                              BillingAlertConfiguration
+                              AgentTranscriptSubmission
+                              |BillingAlertConfiguration
                               |BillingAlertEvaluationClaim
                               |BillingAlertEvent
                               |CIMDVerificationToken
@@ -1595,7 +1607,8 @@ rules:
                 metavariable: $MODEL
                 regex: |
                     (?x)(
-                        BillingAlertConfiguration
+                        AgentTranscriptSubmission
+                        |BillingAlertConfiguration
                         |BillingAlertEvaluationClaim
                         |BillingAlertEvent
                         |CIMDVerificationToken
@@ -1718,6 +1731,8 @@ rules:
                       regex: |
                           (?x)(
                               AccountAuditCredential
+                              |AdventCalendarAnswer
+                              |AdventCalendarDoorOpen
                               |CommunitySkillVote
                               |GitHubInstallRequest
                               |IdentityProviderEmailVerification
@@ -1776,6 +1791,8 @@ rules:
                 regex: |
                     (?x)(
                         AccountAuditCredential
+                        |AdventCalendarAnswer
+                        |AdventCalendarDoorOpen
                         |CommunitySkillVote
                         |GitHubInstallRequest
                         |IdentityProviderEmailVerification
