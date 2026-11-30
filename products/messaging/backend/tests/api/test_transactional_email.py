@@ -1072,6 +1072,11 @@ class TestTransactionalEmail(APIBaseTest):
                 {"headers": {"X-Entity-Ref-ID": "order-1", "List-Id": "<orders.example.com>"}},
                 {**WELCOME_DELIVERED, "headers": {"X-Entity-Ref-ID": "order-1", "List-Id": "<orders.example.com>"}},
             ),
+            (
+                "tags",
+                {"tags": {"plan": "pro", "flow": "order-shipped"}},
+                {**WELCOME_DELIVERED, "tags": {"plan": "pro", "flow": "order-shipped"}},
+            ),
             ("key_of_256_characters", {"template_key": "k" * 256}, WELCOME_DELIVERED),
             (
                 "cc_and_bcc",
@@ -1281,7 +1286,7 @@ class TestTransactionalEmail(APIBaseTest):
             ("sensitive_that_is_not_a_boolean", {"sensitive": "sometimes"}, "sensitive"),
             ("header_posthog_sets", {"headers": {"X-PostHog-Tracking-Code": "forged"}}, "headers"),
             ("field_this_server_lacks", {"tags": ["welcome"]}, "tags"),
-            ("empty_key_beside_a_field_this_server_lacks", {"": "", "tags": ["welcome"]}, None),
+            ("empty_key_beside_a_field_this_server_lacks", {"": "", "labels": ["welcome"]}, None),
             ("html_over_5_mib_in_utf8", {"html": "é" * (5 * 1024 * 1024 // 2 + 1)}, "html"),
             ("text_over_5_mib_in_utf8", {"text": "é" * (5 * 1024 * 1024 // 2 + 1)}, "text"),
         ]

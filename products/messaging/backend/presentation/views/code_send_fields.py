@@ -48,7 +48,7 @@ FILE_NAME_PARAMETERS = frozenset({"name", "filename"})
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
 ADDRESS_FIELDS = ("cc", "bcc")
-CODE_SEND_EXTRA_FIELDS = (*ADDRESS_FIELDS, "attachments", "headers")
+CODE_SEND_EXTRA_FIELDS = (*ADDRESS_FIELDS, "attachments", "headers", "tags")
 MAX_CUSTOM_HEADERS = 10
 # SES takes at most 870 characters per header value, and a non-ASCII value goes out RFC 2047 encoded at about
 # three times its UTF-8 size.
@@ -58,6 +58,10 @@ CUSTOM_HEADER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,76}")
 LIST_HEADERS = frozenset({"in-reply-to", "references", "list-unsubscribe", "list-unsubscribe-post", "list-id"})
 # PostHog reads these to attribute delivery, so a caller must not set them. The CDP API checks the same rules.
 RESERVED_HEADER_PREFIXES = ("x-posthog-", "x-ses-")
+MAX_TAGS = 10
+# SES tag names and values take these characters only, and PostHog prefixes each name.
+TAG_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+TAG_VALUE = re.compile(r"[A-Za-z0-9_-]{1,256}")
 
 
 def validate_pipeline_address(address: str) -> None:
@@ -312,6 +316,14 @@ class CustomHeadersField(_NamedStringsField):
         )
 
 
+@extend_schema_field({"type": "object", "additionalProperties": {"type": "string"}, "maxProperties": MAX_TAGS})
+class EmailTagsField(_NamedStringsField):
+    max_items, noun, code = MAX_TAGS, "tag", "invalid_tag"
+
+    def entry_allowed(self, name: str, value: str) -> bool:
+        return TAG_NAME.fullmatch(name) is not None and TAG_VALUE.fullmatch(value) is not None
+
+
 @frozen
 class Reason:
     why: str
@@ -393,6 +405,10 @@ _REASONS_BY_CODE = {
         f"string value of 1 to {MAX_HEADER_VALUE_LENGTH} characters, or {MAX_NON_ASCII_HEADER_VALUE_BYTES} UTF-8 bytes "
         "when it holds non-ASCII text, with no line breaks. Send them in a JSON body.",
     ),
+    "invalid_tag": Reason(
+        why="PostHog sends each tag to its email provider, which takes only letters, numbers, `_` and `-`.",
+        fix=f"Send at most {MAX_TAGS} tags, each a name of 1 to 64 and a value of 1 to 256 of those characters.",
+    ),
     "template_key_only": Reason(
         why="A send with `template_id` takes its recipients and content from the template.",
         fix="Send the email's content with `template_key`, or leave this field out.",
@@ -436,7 +452,11 @@ def template_send_refusal(field: str) -> serializers.ValidationError:
     )
 
 
-_REASONS_BY_FIELD = {"attachments": _ATTACHMENT_REASON, "headers": _REASONS_BY_CODE["invalid_header"]}
+_REASONS_BY_FIELD = {
+    "attachments": _ATTACHMENT_REASON,
+    "headers": _REASONS_BY_CODE["invalid_header"],
+    "tags": _REASONS_BY_CODE["invalid_tag"],
+}
 
 # An SDK tells these refusals apart by their code. Any other refusal of these fields answers `invalid_request`.
 _OWN_CODES = frozenset(
@@ -448,6 +468,7 @@ _OWN_CODES = frozenset(
         "unsafe_content_id",
         "field_not_accepted",
         "invalid_header",
+        "invalid_tag",
     }
 )
 
