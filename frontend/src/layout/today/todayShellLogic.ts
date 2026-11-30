@@ -19,6 +19,7 @@ import { navigationLogic } from '~/layout/navigation/navigationLogic'
 import { getNavProductPages, navProductHrefForPath } from '~/layout/panel-layout/navbar/tabs/navProductItems'
 import { FileSystemImport } from '~/queries/schema/schema-general'
 
+import { writeTodayBootLayout } from './todayBootLayout'
 import { isDefinitionDetailPath } from './todayData'
 import { homePaneRouteForPath, isHomePanePath } from './todayHome'
 import { isErrorTrackingIssuePath } from './todayMonitor'
@@ -26,6 +27,7 @@ import { isTodayHomePaneEnabled, isTodayPaneEnabled } from './todayPaneFlags'
 import { paneConfigProductForPath } from './todayPaneProducts'
 import { isPeopleDetailPath, isPeopleListPath } from './todayPeople'
 import { TODAY_PRODUCT_PANES, isProductPane } from './todayProductPanes'
+import { TODAY_PHONE_MAX_WIDTH, TODAY_RAIL_WIDTH } from './todayShellSizes'
 
 export type TodayRailPane =
     | 'home'
@@ -49,8 +51,6 @@ export interface TodayView {
 /** What showed or hid the sidebar. `navigation` is a page change that hides the unpinned sidebar. */
 export type TodaySidebarToggleSource = 'rail' | 'shortcut' | 'pane_header' | 'scene_breadcrumb' | 'navigation'
 
-export const TODAY_RAIL_WIDTH = 60
-export const TODAY_PHONE_MAX_WIDTH = 768
 export const TODAY_SIDEBAR_DEFAULT_WIDTH: number = 312
 export const TODAY_SIDEBAR_MIN_WIDTH = 240
 export const TODAY_SIDEBAR_MAX_WIDTH = 480
@@ -275,6 +275,8 @@ export interface todayShellLogicValues {
     activePane: TodayRailPane
     currentView: TodayView
     dataPaneLinksTabs: boolean
+    dockedSidebarWidth: number
+    framedLayoutEnabled: boolean
     lastSceneUrl: string | null
     leftNavWidth: number
     mobileSidebarOpen: boolean
@@ -393,19 +395,15 @@ export interface todayShellLogicMeta {
             activePane: TodayRailPane,
             sidebarOpen: boolean
         ) => TodayView
-        leftNavWidth: (
-            sidebarOpen: boolean,
-            sidebarWidth: number,
-            mobileLayout: boolean,
-            phoneLayout: boolean,
-            paneHasSidebar: boolean
-        ) => number
         sidebarVisible: (
             mobileLayout: boolean,
             mobileSidebarOpen: boolean,
             sidebarOpen: boolean,
             paneHasSidebar: boolean
         ) => boolean
+        dockedSidebarWidth: (sidebarVisible: boolean, mobileLayout: boolean, sidebarWidth: number) => number
+        leftNavWidth: (phoneLayout: boolean, dockedSidebarWidth: number) => number
+        framedLayoutEnabled: (todayRailEnabled: boolean, phoneLayout: boolean) => boolean
         todayRailEnabled: (featureFlags: FeatureFlagsSet) => boolean
         railPanes: (featureFlags: FeatureFlagsSet) => TodayRailPane[]
         peoplePaneLinksTabs: (todayRailEnabled: boolean, activePane: TodayRailPane) => boolean
@@ -529,8 +527,13 @@ export const todayShellLogic = kea<todayShellLogicType>([
                 rememberSceneUrl: (state, { location }) => sceneUrlOutsideAi(state, location),
             },
         ],
-        // The resizer persists the width itself. This copy lets the app layout size the main column from it.
-        sidebarWidth: [TODAY_SIDEBAR_DEFAULT_WIDTH, { setSidebarWidth: (_, { width }) => clampSidebarWidth(width) }],
+        // Persisted here, not only in the resizer: the resizer loads with the lazy shell, and the layout and its loading
+        // skeleton need the width before that.
+        sidebarWidth: [
+            TODAY_SIDEBAR_DEFAULT_WIDTH,
+            { persist: true },
+            { setSidebarWidth: (_, { width }) => clampSidebarWidth(width) },
+        ],
     }),
     selectors({
         routePane: [
@@ -566,19 +569,6 @@ export const todayShellLogic = kea<todayShellLogicType>([
                 sidebarOpen,
             }),
         ],
-        leftNavWidth: [
-            (s) => [s.sidebarOpen, s.sidebarWidth, s.mobileLayout, s.phoneLayout, s.paneHasSidebar],
-            (
-                sidebarOpen: boolean,
-                sidebarWidth: number,
-                mobileLayout: boolean,
-                phoneLayout: boolean,
-                paneHasSidebar: boolean
-            ): number =>
-                phoneLayout
-                    ? 0
-                    : TODAY_RAIL_WIDTH + (sidebarOpen && paneHasSidebar && !mobileLayout ? sidebarWidth : 0),
-        ],
         sidebarVisible: [
             (s) => [s.mobileLayout, s.mobileSidebarOpen, s.sidebarOpen, s.paneHasSidebar],
             (
@@ -587,6 +577,20 @@ export const todayShellLogic = kea<todayShellLogicType>([
                 sidebarOpen: boolean,
                 paneHasSidebar: boolean
             ): boolean => paneHasSidebar && (mobileLayout ? mobileSidebarOpen : sidebarOpen),
+        ],
+        dockedSidebarWidth: [
+            (s) => [s.sidebarVisible, s.mobileLayout, s.sidebarWidth],
+            (sidebarVisible: boolean, mobileLayout: boolean, sidebarWidth: number): number =>
+                sidebarVisible && !mobileLayout ? sidebarWidth : 0,
+        ],
+        leftNavWidth: [
+            (s) => [s.phoneLayout, s.dockedSidebarWidth],
+            (phoneLayout: boolean, dockedSidebarWidth: number): number =>
+                phoneLayout ? 0 : TODAY_RAIL_WIDTH + dockedSidebarWidth,
+        ],
+        framedLayoutEnabled: [
+            (s) => [s.todayRailEnabled, s.phoneLayout],
+            (todayRailEnabled: boolean, phoneLayout: boolean): boolean => todayRailEnabled && !phoneLayout,
         ],
         todayRailEnabled: [
             (s) => [s.featureFlags],
@@ -656,6 +660,8 @@ export const todayShellLogic = kea<todayShellLogicType>([
     }),
     subscriptions(({ actions }) => ({
         mobileLayout: () => actions.setMobileSidebarOpen(false),
+        // Outside the framed layout the next load must not draw its skeleton.
+        framedLayoutEnabled: (enabled: boolean) => (enabled ? undefined : writeTodayBootLayout(null)),
     })),
     listeners(({ actions, values, cache }) => ({
         toggleSidebar: ({ source }) => {
