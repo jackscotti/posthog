@@ -18,7 +18,7 @@ from django.test import SimpleTestCase
 
 from parameterized import parameterized
 
-from posthog.models import Organization
+from posthog.models import Organization, User
 from posthog.models.activity_logging.activity_log import ActivityLog
 from posthog.models.team import Team
 from posthog.tasks.process_scheduled_changes import process_scheduled_changes, resolve_schedule_timezone
@@ -57,6 +57,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload={"operation": "update_status", "value": True},
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)).isoformat(),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -94,6 +95,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload=payload,
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -145,6 +147,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload=payload,
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -167,6 +170,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload={"operation": "add_release_condition", "value": {"groups": [{"properties": []}]}},
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=60)),
+            created_by=self.user,
         )
         applying = ScheduledChange.objects.create(
             team=self.team,
@@ -174,6 +178,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload={"operation": "update_status", "value": True},
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -253,6 +258,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload=payload,
             scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -304,6 +310,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
                 "value": {"groups": [change_past_condition], "multivariate": None, "payloads": {}},
             },
             scheduled_at=(datetime.now(UTC) - timedelta(hours=1)),
+            created_by=self.user,
         )
 
         # 2. Due in the past and already executed
@@ -315,6 +322,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             payload={"operation": "update_status", "value": False},
             scheduled_at=change_past_executed_at,
             executed_at=change_past_executed_at,
+            created_by=self.user,
         )
 
         # 3. Due exactly now
@@ -333,6 +341,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
                 "value": {"groups": [change_due_now_condition], "multivariate": None, "payloads": {}},
             },
             scheduled_at=datetime.now(UTC),
+            created_by=self.user,
         )
 
         # 4. Due in the future
@@ -342,6 +351,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             model_name="FeatureFlag",
             payload={"operation": "update_status", "value": False},
             scheduled_at=(datetime.now(UTC) + timedelta(hours=1)),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -546,6 +556,50 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
         self.assertTrue(failure_data["will_retry"])  # Should indicate will retry
         self.assertEqual(failure_data["retry_count"], 1)
         self.assertEqual(failure_data["error_classification"], "recoverable")
+
+    @parameterized.expand([("scheduler_left_organization", True), ("scheduler_deleted", False)])
+    def test_change_from_a_scheduler_who_is_gone_is_refused_for_good(
+        self, _name: str, scheduler_left_organization: bool
+    ) -> None:
+        feature_flag = FeatureFlag.objects.create(
+            key="flag-from-gone-scheduler", active=False, team=self.team, created_by=self.user
+        )
+        scheduler = User.objects.create_and_join(self.organization, "scheduler@example.com", "password123")
+        scheduled_change = ScheduledChange.objects.create(
+            team=self.team,
+            record_id=feature_flag.id,
+            model_name="FeatureFlag",
+            payload={"operation": "update_status", "value": True},
+            scheduled_at=datetime.now(UTC) - timedelta(seconds=30),
+            created_by=scheduler,
+        )
+        if scheduler_left_organization:
+            self.organization.memberships.filter(user=scheduler).delete()
+        else:
+            scheduler.delete()
+
+        with patch("posthog.tasks.process_scheduled_changes.capture_exception") as mock_capture:
+            process_scheduled_changes()
+
+        feature_flag.refresh_from_db()
+        self.assertFalse(feature_flag.active)
+        scheduled_change.refresh_from_db()
+        self.assertIsNotNone(scheduled_change.executed_at)
+        failure = json.loads(cast(str, scheduled_change.failure_reason))
+        self.assertIn("no longer a member of this organization", failure["error"])
+        self.assertFalse(failure["will_retry"])
+        mock_capture.assert_not_called()
+
+    def test_dispatcher_refuses_a_change_without_a_scheduler(self) -> None:
+        feature_flag = FeatureFlag.objects.create(
+            key="flag-without-scheduler", active=False, team=self.team, created_by=self.user
+        )
+
+        with self.assertRaises(ValueError):
+            feature_flag.scheduled_changes_dispatcher({"operation": "update_status", "value": True}, None)
+
+        feature_flag.refresh_from_db()
+        self.assertFalse(feature_flag.active)
 
     @parameterized.expand(
         [
@@ -1325,6 +1379,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="weekly",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1358,6 +1413,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="daily",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1386,6 +1442,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="monthly",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1413,6 +1470,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             payload={"operation": "update_status", "value": False},
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=False,
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1441,6 +1499,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=False,  # Paused
             recurrence_interval="daily",  # But has interval preserved
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1473,6 +1532,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="daily",
+            created_by=self.user,
         )
 
         # First execution
@@ -1515,6 +1575,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="yearly",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1545,6 +1606,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 2, 29, 9, 0, tzinfo=UTC),
             is_recurring=True,
             recurrence_interval="yearly",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1617,6 +1679,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             cron_expression="0 9 * * 1-5",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1648,6 +1711,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=False,
             cron_expression="0 9 * * 1-5",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1675,6 +1739,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             scheduled_at=datetime(2024, 1, 15, 9, 0, tzinfo=UTC),
             is_recurring=True,
             cron_expression="0 9 * * 1-5",
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1704,6 +1769,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
             is_recurring=True,
             cron_expression="0 9 * * 1-5",
             end_date=datetime(2024, 1, 16, 23, 59, tzinfo=UTC),
+            created_by=self.user,
         )
 
         process_scheduled_changes()
@@ -1815,6 +1881,7 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
                 is_recurring=True,
                 cron_expression=cron_expression,
                 timezone=tz,
+                created_by=self.user,
             )
 
             process_scheduled_changes()

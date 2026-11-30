@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Subquery
 from django.utils import timezone
 
 import structlog
@@ -17,6 +18,8 @@ from prometheus_client import Counter
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from posthog.exceptions_capture import capture_exception
+from posthog.models.organization import OrganizationMembership
+from posthog.models.team import Team
 
 from products.approvals.backend.exceptions import ApprovalRequired
 from products.approvals.backend.scheduled_changes import apply_gated_scheduled_change, regate_recurring_scheduled_change
@@ -40,6 +43,11 @@ SCHEDULED_CHANGE_MISSED_EXECUTIONS = Counter(
     "Number of scheduled change executions that were skipped due to delayed processing",
     ["interval"],
 )
+
+
+# The flag API returns cohort_does_not_exist for a release condition on a missing or deleted cohort.
+# It returns restricted_property when the person who scheduled the change cannot read a property the change uses.
+_PERMANENT_DRF_ERROR_CODES = frozenset({"cohort_does_not_exist", "restricted_property"})
 
 
 def _drf_error_codes(codes: object) -> Iterator[str]:
@@ -92,11 +100,24 @@ def is_unrecoverable_error(exception: Exception) -> bool:
     if any(indicator in error_message for indicator in permanent_error_indicators):
         return True
 
-    # The flag API rejects a release condition on a missing or deleted cohort with this code.
-    if isinstance(exception, DRFValidationError) and "cohort_does_not_exist" in _drf_error_codes(exception.get_codes()):
+    if isinstance(exception, DRFValidationError) and not _PERMANENT_DRF_ERROR_CODES.isdisjoint(
+        _drf_error_codes(exception.get_codes())
+    ):
         return True
 
     return isinstance(exception, unrecoverable_types)
+
+
+def _scheduler_is_member(scheduled_change: ScheduledChange) -> bool:
+    # A schedule applies with the access and approvals of the person who scheduled it. Without that person,
+    # both the approval gate and the dispatcher would act as the flag's creator instead.
+    return (
+        scheduled_change.created_by_id is not None
+        and OrganizationMembership.objects.filter(
+            user_id=scheduled_change.created_by_id,
+            organization_id=Subquery(Team.objects.filter(id=scheduled_change.team_id).values("organization_id")[:1]),
+        ).exists()
+    )
 
 
 def compute_next_run(current: datetime, interval: str) -> datetime:
@@ -215,6 +236,7 @@ def process_scheduled_changes() -> None:
                     continue
 
                 orphaned_target = False
+                scheduler_gone = False
                 try:
                     # Execute the change on the model instance
                     model = models[scheduled_change.model_name]
@@ -223,6 +245,13 @@ def process_scheduled_changes() -> None:
                     except ObjectDoesNotExist:
                         orphaned_target = True
                         raise
+
+                    if not _scheduler_is_member(scheduled_change):
+                        scheduler_gone = True
+                        raise ValueError(
+                            "The person who scheduled this change is no longer a member of this organization, "
+                            "so it can't be applied."
+                        )
 
                     # Approval-aware dispatch: a scheduled change whose payload flips a policy-gated
                     # field carries a bound ChangeRequest created at scheduling time. We only apply
@@ -415,6 +444,12 @@ def process_scheduled_changes() -> None:
                             team_id=scheduled_change.team_id,
                             error=str(e),
                             error_type=e.__class__.__name__,
+                        )
+                    elif scheduler_gone:
+                        logger.info(
+                            "Scheduled change skipped: the person who scheduled it is no longer a member",
+                            scheduled_change_id=scheduled_change.id,
+                            team_id=scheduled_change.team_id,
                         )
                     else:
                         capture_exception(e)
