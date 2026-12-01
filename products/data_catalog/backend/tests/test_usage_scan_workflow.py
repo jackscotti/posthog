@@ -394,7 +394,15 @@ async def test_a_proposed_metrics_run_with_no_eligible_team_reports_even_when_th
     "run,reported",
     [
         (
-            SuggestionRun(skipped=False, drafted=4, proposals=2, draft_failures=1),
+            SuggestionRun(
+                skipped=False,
+                drafted=4,
+                proposals=2,
+                draft_failures=1,
+                definition_failures=2,
+                definitions_slow=1,
+                definitions_unchecked=3,
+            ),
             [
                 {
                     "event": TEAM_SUGGESTED_EVENT,
@@ -404,6 +412,9 @@ async def test_a_proposed_metrics_run_with_no_eligible_team_reports_even_when_th
                     "drafted": 4,
                     "proposals": 2,
                     "draft_failures": 1,
+                    "definition_failures": 2,
+                    "definitions_slow": 1,
+                    "definitions_unchecked": 3,
                 }
             ],
         ),
