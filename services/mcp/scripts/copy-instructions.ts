@@ -30,6 +30,10 @@ export const PROMPTS = [
         src: 'products/signals/mcp/instructions/inbox-nudge-compact.md',
         dest: 'shared/signals/inbox-nudge-compact.md',
     },
+    {
+        src: 'products/signals/mcp/instructions/inbox-nudge-waiting.md',
+        dest: 'shared/signals/inbox-nudge-waiting.md',
+    },
 ]
 
 export function copyInstructions(): void {
