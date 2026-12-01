@@ -36,3 +36,15 @@ class WizardRunAuthenticationRequired(WizardRunSessionAuthenticationRequired):
         if getattr(view, "action", None) in ("list", "retrieve"):
             return WizardInstallAuthenticationRequired().has_permission(request, view)
         return super().has_permission(request, view)
+
+
+class WizardRunDiscoveryAuthenticationRequired(BasePermission):
+    """
+    The setup agent reports what it found and asks for a project with its OAuth access token.
+    A signed-in person answers in PostHog. Personal API keys stay out.
+    """
+
+    message = "Sign in, or use the setup agent's OAuth credentials, to use Wizard run discovery."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return isinstance(request.successful_authenticator, SessionAuthentication | OAuthAccessTokenAuthentication)

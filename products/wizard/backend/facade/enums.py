@@ -98,3 +98,22 @@ class WizardPullRequestState(LabeledStrEnum):
 
 class WizardRunOutcome(LabeledStrEnum):
     NOTHING_TO_SET_UP = "nothing_to_set_up", "nothing_to_set_up"
+
+
+class WizardRepoType(LabeledStrEnum):
+    MONOREPO = "monorepo", "monorepo"
+    SINGLE = "single", "single"
+
+
+class WizardTraitSource(LabeledStrEnum):
+    STATIC = "static", "static"
+    DECISIONS = "decisions", "decisions"
+    AGENTIC = "agentic", "agentic"
+    PERSON = "person", "person"
+
+
+class WizardProjectPickedBy(LabeledStrEnum):
+    PERSON = "person", "person"
+    CALLER = "caller", "caller"
+    DEFAULT = "default", "default"
+    APP = "app", "app"

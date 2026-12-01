@@ -18,6 +18,7 @@ from products.wizard.backend.facade.contracts import (
     ListWizardRunsInput,
     LocalFolderWorkspace,
     UpdateWizardRunTaskInput,
+    WizardDiscovery,
     WizardRunCreationResult,
     WizardRunDTO,
     WizardRunTaskDTO,
@@ -164,8 +165,8 @@ def _dispatch_cloud_run(team_id: int, run_id: UUID) -> None:
             fail_run(team_id, run_id, error_code=WizardRunErrorCode.DISPATCH_FAILED.value)
 
 
-def get_run(team_id: int, run_id: UUID) -> WizardRunDTO:
-    return store.get_run(team_id, run_id)
+def get_run(team_id: int, run_id: UUID, *, with_discovery: bool = True) -> WizardRunDTO:
+    return store.get_run(team_id, run_id, with_discovery=with_discovery)
 
 
 def list_runs(params: ListWizardRunsInput, page: PageRequest) -> Page[WizardRunDTO]:
@@ -260,6 +261,10 @@ def transition_run(
 
     run_observability.run_transitioned(previous, run)
     return run
+
+
+def update_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) -> WizardRunDTO:
+    return store.set_run_discovery(team_id, run_id, discovery)
 
 
 def _compute_task_list_derived_fields(

@@ -14,7 +14,7 @@ from products.wizard.backend.presentation.sessions import config
 
 def _read_run_state(team_id: int, run_id: UUID) -> bytes:
     with team_scope(team_id):
-        run = wizard_facade.get_run(team_id, run_id)
+        run = wizard_facade.get_run(team_id, run_id, with_discovery=False)
     serialized = WizardRunSerializer(run).data
     state = {
         field: serialized[field]

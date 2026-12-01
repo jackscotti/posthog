@@ -14,6 +14,7 @@ from posthog.queryset_paging import select_page
 from products.wizard.backend.facade.config import WIZARD_RUN_DEADLINE
 from products.wizard.backend.facade.contracts import (
     ListWizardRunsInput,
+    WizardDiscovery,
     WizardProgram,
     WizardRunCreationResult,
     WizardRunDTO,
@@ -28,6 +29,7 @@ from products.wizard.backend.facade.enums import (
     WizardRunStatus,
 )
 from products.wizard.backend.facade.errors import WizardRunNotFoundError
+from products.wizard.backend.logic.discovery import discovery_to_mapping
 from products.wizard.backend.logic.programs import program_to_mapping
 from products.wizard.backend.logic.runs.config import (
     DISPATCH_RETRY_BASE_DELAY,
@@ -42,8 +44,11 @@ from products.wizard.backend.models import WizardRun
 logger = structlog.get_logger(__name__)
 
 
-def _get_run_record(team_id: int, run_id: UUID) -> WizardRun:
-    run = WizardRun.objects.for_team(team_id).select_related("created_by").filter(id=run_id).first()
+def _get_run_record(team_id: int, run_id: UUID, *, with_discovery: bool = True) -> WizardRun:
+    runs = WizardRun.objects.for_team(team_id).select_related("created_by")
+    if not with_discovery:
+        runs = runs.defer("discovery")
+    run = runs.filter(id=run_id).first()
 
     if run is None:
         raise WizardRunNotFoundError
@@ -169,8 +174,9 @@ def set_run_stage(team_id: int, run_id: UUID, stage: WizardRunStage) -> WizardRu
     return record_to_run(run)
 
 
-def get_run(team_id: int, run_id: UUID) -> WizardRunDTO:
-    return record_to_run(_get_run_record(team_id, run_id))
+def get_run(team_id: int, run_id: UUID, *, with_discovery: bool = True) -> WizardRunDTO:
+    run = _get_run_record(team_id, run_id, with_discovery=with_discovery)
+    return record_to_run(run, with_discovery=with_discovery)
 
 
 def get_run_for_update(team_id: int, run_id: UUID) -> WizardRunDTO:
@@ -182,7 +188,13 @@ def get_run_for_update(team_id: int, run_id: UUID) -> WizardRunDTO:
 
 
 def list_runs(params: ListWizardRunsInput, page: PageRequest) -> Page[WizardRunDTO]:
-    runs = WizardRun.objects.for_team(params.team_id).select_related("created_by").order_by("-created_at")
+    # A list row leaves the discovery data in the database: it can be 64 KB a run.
+    runs = (
+        WizardRun.objects.for_team(params.team_id)
+        .select_related("created_by")
+        .defer("discovery")
+        .order_by("-created_at")
+    )
     if params.statuses:
         runs = runs.filter(status__in=params.statuses)
     if params.created_after is not None:
@@ -193,7 +205,7 @@ def list_runs(params: ListWizardRunsInput, page: PageRequest) -> Page[WizardRunD
     results: list[WizardRunDTO] = []
     for run in rows.results:
         try:
-            results.append(record_to_run(run))
+            results.append(record_to_run(run, with_discovery=False))
         except ValueError:
             logger.exception(
                 "wizard_run_deserialization_failed",
@@ -257,6 +269,15 @@ def update_run_task_list(team_id: int, run_id: UUID, tasks: tuple[WizardRunTaskD
 
     run.tasks_snapshot_updated_at = timezone.now()
     run.save(update_fields=["tasks_snapshot", "tasks_snapshot_updated_at", "updated_at"])
+    publish_run_update(team_id, run_id)
+
+    return record_to_run(run)
+
+
+def set_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) -> WizardRunDTO:
+    run = _get_run_record(team_id, run_id)
+    run.discovery = discovery_to_mapping(discovery)
+    run.save(update_fields=["discovery", "updated_at"])
     publish_run_update(team_id, run_id)
 
     return record_to_run(run)

@@ -14,7 +14,7 @@ import { initKeaTests } from '~/test/init'
 import type { PreflightStatus } from '~/types'
 
 import { wizardRegistryList, wizardRunsCreate } from '../../generated/api'
-import type { WizardProgramApi, WizardRunApi } from '../../generated/api.schemas'
+import type { WizardProgramApi, WizardRunDetailApi } from '../../generated/api.schemas'
 import { wizardRunSyncLogic } from '../../logics/wizardRunSyncLogic'
 import { onboardingWizardRunLogic } from './onboardingWizardRunLogic'
 import { wizardOnboardingCloudRunLogic } from './wizardOnboardingCloudRunLogic'
@@ -46,7 +46,7 @@ const program: WizardProgramApi = {
 describe('wizardOnboardingCloudRunLogic', () => {
     let logic: ReturnType<typeof wizardOnboardingCloudRunLogic.build>
     let restoreEventSource: () => void
-    let run: WizardRunApi
+    let run: WizardRunDetailApi
 
     beforeEach(async () => {
         localStorage.clear()
@@ -89,6 +89,7 @@ describe('wizardOnboardingCloudRunLogic', () => {
             deadline_at: null,
             outcome: null,
             outcome_reason: null,
+            discovery: null,
             error_code: null,
             error_message: null,
         }
@@ -145,7 +146,7 @@ describe('wizardOnboardingCloudRunLogic', () => {
         jest.mocked(wizardRunsCreate).mockRejectedValue(
             new ApiError(undefined, 429, undefined, { detail: 'Wait an hour before you start another run.' })
         )
-        const failedRun: WizardRunApi = { ...run, status: 'failed' }
+        const failedRun: WizardRunDetailApi = { ...run, status: 'failed' }
         onboardingWizardRunLogic(props).actions.acceptCreatedRun(failedRun)
         wizardRunSyncLogic({ projectId: props.projectId }).actions.runsLoaded([failedRun], true)
         expect(logic.values.startLabel).toBe('Retry cloud setup')

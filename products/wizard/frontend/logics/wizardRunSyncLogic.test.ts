@@ -11,6 +11,7 @@ import { wizardRunsList, wizardRunsRetrieve, wizardRunsTasksRetrieve } from '../
 import type {
     WizardRunApi,
     WizardRunArtifactApi,
+    WizardRunDetailApi,
     WizardRunTaskApi,
     WizardRunTaskListApi,
 } from '../generated/api.schemas'
@@ -39,7 +40,7 @@ function mockRunPages(activePage: { count: number; results: WizardRunApi[] }, re
     mockWizardRunsList.mockResolvedValue({ count: results.length, results })
 }
 
-function run(id: string): WizardRunApi {
+function run(id: string): WizardRunDetailApi {
     return {
         id,
         team_id: 1,
@@ -48,7 +49,7 @@ function run(id: string): WizardRunApi {
         created_by_id: MOCK_DEFAULT_USER.id,
         created_at: '2026-09-23T10:00:00Z',
         updated_at: '2026-09-23T10:01:00Z',
-    } as WizardRunApi
+    } as WizardRunDetailApi
 }
 
 describe('wizardRunSyncLogic', () => {

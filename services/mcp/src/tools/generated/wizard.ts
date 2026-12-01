@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import type { Schemas } from '@/api/generated'
 import * as orvalSchemas from '@/generated/wizard/api'
+import { omitResponseFields } from '@/tools/tool-utils'
 import type { Context, ToolBase, ZodObjectAny } from '@/tools/types'
 
 const WizardInstallStartSchema = () => {
@@ -66,16 +67,17 @@ const WizardRunGetSchema = () => {
     })
 }
 
-const wizardRunGet = (): ToolBase<ReturnType<typeof WizardRunGetSchema>, Schemas.WizardRun> => ({
+const wizardRunGet = (): ToolBase<ReturnType<typeof WizardRunGetSchema>, Schemas.WizardRunDetail> => ({
     name: 'wizard-run-get',
     schema: WizardRunGetSchema(),
     handler: async (context: Context, params: z.infer<ReturnType<typeof WizardRunGetSchema>>) => {
         const projectId = await context.stateManager.getProjectId()
-        const result = await context.api.request<Schemas.WizardRun>({
+        const result = await context.api.request<Schemas.WizardRunDetail>({
             method: 'GET',
             path: `/api/projects/${encodeURIComponent(String(projectId))}/wizard/runs/${encodeURIComponent(String(params.run_id))}/`,
         })
-        return result
+        const filtered = omitResponseFields(result, ['discovery']) as typeof result
+        return filtered
     },
 })
 

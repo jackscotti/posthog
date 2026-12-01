@@ -114232,6 +114232,193 @@ export namespace Schemas {
          * @maxItems 50
          */
       signals: WizardScanSignal[];
+      /**
+         * Path of the project that uses the tool, from the workspace root. `.` is that root.
+         * @maxLength 512
+         * @nullable
+         */
+      project?: string | null;
+    }
+
+    /**
+     * * `monorepo` - monorepo
+     * * `single` - single
+     */
+    export type WizardRepoTypeEnum = typeof WizardRepoTypeEnum[keyof typeof WizardRepoTypeEnum];
+
+
+    export const WizardRepoTypeEnum = {
+      Monorepo: 'monorepo',
+      Single: 'single',
+    } as const;
+
+    /**
+     * * `static` - static
+     * * `decisions` - decisions
+     * * `agentic` - agentic
+     * * `person` - person
+     */
+    export type WizardTraitSourceEnum = typeof WizardTraitSourceEnum[keyof typeof WizardTraitSourceEnum];
+
+
+    export const WizardTraitSourceEnum = {
+      Static: 'static',
+      Decisions: 'decisions',
+      Agentic: 'agentic',
+      Person: 'person',
+    } as const;
+
+    export interface WizardTraitSourceAnswer {
+      /** Where the answer came from: static detection, a model source, or the person.
+       *
+       * * `static` - static
+       * * `decisions` - decisions
+       * * `agentic` - agentic
+       * * `person` - person */
+      source: WizardTraitSourceEnum;
+      /** The value this source gave the trait. */
+      value: unknown;
+      /**
+         * How sure a model source is of its answer, from 0 to 1. Null for the other sources.
+         * @minimum 0
+         * @maximum 1
+         * @nullable
+         */
+      confidence?: number | null;
+    }
+
+    /**
+     * The settled value of each trait, keyed by trait name, such as `framework` or `posthogInstalled`.
+     */
+    export type WizardDiscoveryProjectTraits = {[key: string]: unknown};
+
+    /**
+     * The answer each source gave for a trait, keyed by trait name.
+     */
+    export type WizardDiscoveryProjectSources = {[key: string]: WizardTraitSourceAnswer[]};
+
+    export interface WizardDiscoveryProject {
+      /**
+         * Path of the project from the workspace root. `.` is that root.
+         * @maxLength 512
+         */
+      path: string;
+      /** The settled value of each trait, keyed by trait name, such as `framework` or `posthogInstalled`. */
+      traits: WizardDiscoveryProjectTraits;
+      /** The answer each source gave for a trait, keyed by trait name. */
+      sources: WizardDiscoveryProjectSources;
+      /**
+         * Names of the traits whose sources disagree.
+         * @maxItems 64
+         * @items.maxLength 64
+         */
+      unsettled: string[];
+    }
+
+    export interface WizardProjectOption {
+      /**
+         * Path of the project from the workspace root. `.` is that root.
+         * @maxLength 512
+         */
+      path: string;
+      /**
+         * The framework the setup agent detected in the project, such as `nextjs`. Null when it found none.
+         * @maxLength 64
+         * @nullable
+         */
+      framework?: string | null;
+      /**
+         * Display name of the framework, such as `Next.js`.
+         * @maxLength 128
+         * @nullable
+         */
+      framework_name?: string | null;
+      /** Whether the program can run in this project. */
+      eligible: boolean;
+      /**
+         * Why the program cannot run in this project, such as `has-posthog` or `library`. Null for an eligible project.
+         * @maxLength 50
+         * @nullable
+         * @pattern ^[a-z0-9]+(?:-[a-z0-9]+)*$
+         */
+      exclusion_reason?: string | null;
+      /** Whether a source named this project the repository's main app. */
+      is_main_app: boolean;
+    }
+
+    /**
+     * * `person` - person
+     * * `caller` - caller
+     * * `default` - default
+     * * `app` - app
+     */
+    export type WizardProjectPickedByEnum = typeof WizardProjectPickedByEnum[keyof typeof WizardProjectPickedByEnum];
+
+
+    export const WizardProjectPickedByEnum = {
+      Person: 'person',
+      Caller: 'caller',
+      Default: 'default',
+      App: 'app',
+    } as const;
+
+    export interface WizardDiscoverySelection {
+      /**
+         * The program whose project selection this is, such as `posthog-integration`.
+         * @maxLength 50
+         * @pattern ^[a-z0-9]+(?:-[a-z0-9]+)*$
+         */
+      program_id: string;
+      /**
+         * The projects the program was offered, eligible or not.
+         * @maxItems 25
+         */
+      projects: WizardProjectOption[];
+      /**
+         * Path of the project the run takes when nobody picks another.
+         * @maxLength 512
+         */
+      default_project: string;
+      /**
+         * Path of the project the run works in.
+         * @maxLength 512
+         */
+      selected_project: string;
+      /** Who picked the project: `person` in the terminal, `caller` with a flag, `app` in PostHog, or `default` when nobody picked.
+       *
+       * * `person` - person
+       * * `caller` - caller
+       * * `default` - default
+       * * `app` - app */
+      picked_by: WizardProjectPickedByEnum;
+    }
+
+    export interface WizardDiscovery {
+      /** Whether the workspace holds several projects or one.
+       *
+       * * `monorepo` - monorepo
+       * * `single` - single */
+      repo_type: WizardRepoTypeEnum;
+      /**
+         * The workspace tool of a monorepo, such as `turbo` or `pnpm`. Null when there is none.
+         * @maxLength 64
+         * @nullable
+         */
+      workspace_tool?: string | null;
+      /** False when the setup agent could not look at the whole workspace, so projects can be missing. */
+      complete: boolean;
+      /**
+         * How many projects the setup agent found. This can be more than the number of projects listed.
+         * @minimum 0
+         */
+      project_count: number;
+      /**
+         * The projects the setup agent found, with their traits.
+         * @maxItems 25
+         */
+      projects: WizardDiscoveryProject[];
+      /** The program's project selection and its result. Null for a program that picks no project. */
+      selection?: WizardDiscoverySelection | null;
     }
 
     export interface RecordWizardScanRequest {
@@ -114265,6 +114452,8 @@ export namespace Schemas {
       tools: WizardScanTool[];
       /** False when the scan could not read the whole workspace. Tools it did not find are then kept. */
       complete?: boolean;
+      /** The projects the scan found, their traits, and the project the run works in. */
+      discovery?: WizardDiscovery | null;
     }
 
     /**
@@ -136150,6 +136339,88 @@ export namespace Schemas {
       idempotency_key?: string;
       /** Wizard package version to run. Defaults to the backend pin and accepts latest explicitly. */
       wizard_version?: string;
+    }
+
+    export interface WizardRunDetail {
+      /** Unique ID of the Wizard run. */
+      readonly id: string;
+      /** Project that owns the Wizard run. */
+      readonly team_id: number;
+      /**
+         * User who created the Wizard run, or null if that user no longer exists.
+         * @nullable
+         */
+      readonly created_by_id: number | null;
+      /** User who created the Wizard run, or null if that user no longer exists. */
+      readonly created_by: WizardRunCreator | null;
+      /** Where the setup agent runs.
+       *
+       * * `local` - local
+       * * `cloud` - cloud */
+      readonly environment: RunEnvironmentEnum;
+      /** Project that the setup agent works on. */
+      readonly workspace: WizardWorkspace;
+      /** Registry program selected for this run. */
+      readonly program: WizardProgram;
+      /** Current lifecycle status of the Wizard run.
+       *
+       * * `created` - created
+       * * `running` - running
+       * * `completed` - completed
+       * * `failed` - failed
+       * * `cancelled` - cancelled */
+      readonly status: WizardRunStatusEnum;
+      /**
+         * Machine-readable failure reason, or null if the run has not failed.
+         * @nullable
+         */
+      readonly error_code: string | null;
+      /**
+         * Safe failure explanation, or null if the run has not failed.
+         * @nullable
+         */
+      readonly error_message: string | null;
+      /** Current cloud worker stage, or null outside active cloud execution.
+       *
+       * * `dispatching` - dispatching
+       * * `provisioning` - provisioning
+       * * `preparing_workspace` - preparing_workspace
+       * * `executing_wizard` - executing_wizard
+       * * `creating_artifacts` - creating_artifacts */
+      readonly stage: WizardRunStageEnum | null;
+      /** When the Wizard run was created. */
+      readonly created_at: string;
+      /**
+         * When the run last changed.
+         * @nullable
+         */
+      readonly updated_at: string | null;
+      /**
+         * When execution started, or null while queued.
+         * @nullable
+         */
+      readonly started_at: string | null;
+      /**
+         * When execution reached a terminal status, or null while active.
+         * @nullable
+         */
+      readonly finished_at: string | null;
+      /**
+         * Cloud execution deadline, or null for local runs.
+         * @nullable
+         */
+      readonly deadline_at: string | null;
+      /** Why a completed run made no change, or null for a run that did work or has not completed.
+       *
+       * * `nothing_to_set_up` - nothing_to_set_up */
+      readonly outcome: WizardRunOutcomeEnum | null;
+      /**
+         * What the outcome came from, such as `no-projects` or `has-posthog`, or null without an outcome.
+         * @nullable
+         */
+      readonly outcome_reason: string | null;
+      /** The projects the setup agent found, their traits, and the project the run works in. Null until the setup agent reports them. */
+      readonly discovery: WizardDiscovery | null;
     }
 
     export interface WizardRunError {
@@ -159899,6 +160170,13 @@ export namespace Schemas {
 
     export type WebVitalsRetrieve200 = { [key: string]: unknown };
 
+    export type WizardDiscoveryDetectedSourcesRetrieveParams = {
+    /**
+     * Only return sources a scan found at or after this time, such as the start of a wizard run.
+     */
+    seen_since?: string;
+    };
+
     export type WizardRegistryListParams = {
     /**
      * Number of results to return per page.
@@ -159956,13 +160234,6 @@ export namespace Schemas {
      * The initial index from which to return the results.
      */
     offset?: number;
-    };
-
-    export type WizardScansDetectedSourcesRetrieveParams = {
-    /**
-     * Only return sources a scan found at or after this time, such as the start of a wizard run.
-     */
-    seen_since?: string;
     };
 
     export type WizardSessionsListParams = {

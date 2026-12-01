@@ -63,10 +63,10 @@ export interface wizardOnboardingCloudRunLogicActions {
         errorObject?: any
     }
     createRunRequestSuccess: (
-        createRunRequest: WizardRunApi,
+        createRunRequest: import('../../generated/api.schemas').WizardRunDetailApi,
         payload?: WizardRunCreateRequestApi
     ) => {
-        createRunRequest: WizardRunApi
+        createRunRequest: import('../../generated/api.schemas').WizardRunDetailApi
         payload?: WizardRunCreateRequestApi
     }
     loadRegistry: () => any

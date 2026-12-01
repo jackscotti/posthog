@@ -11,7 +11,7 @@ import { urls } from 'scenes/urls'
 import { initKeaTests } from '~/test/init'
 
 import { wizardRunsPartialUpdate, wizardRunsRetrieve } from '../generated/api'
-import type { WizardRunApi, WizardRunGitDiffArtifactApi } from '../generated/api.schemas'
+import type { WizardRunDetailApi, WizardRunGitDiffArtifactApi } from '../generated/api.schemas'
 import { loadWizardRunArtifactContent, loadWizardRunArtifacts } from '../lib/wizardApi'
 import { wizardRunDetailsLogic } from './wizardRunDetailsLogic'
 import { wizardRunsLogic } from './wizardRunsLogic'
@@ -45,7 +45,7 @@ const gitDiffArtifact: WizardRunGitDiffArtifactApi = {
     created_at: '2026-08-26T10:02:00Z',
 }
 
-function makeRun(): WizardRunApi {
+function makeRun(): WizardRunDetailApi {
     return {
         id: RUN_ID,
         team_id: 1,
@@ -74,6 +74,7 @@ function makeRun(): WizardRunApi {
         deadline_at: '2026-08-26T11:00:00Z',
         outcome: null,
         outcome_reason: null,
+        discovery: null,
     }
 }
 
@@ -149,10 +150,10 @@ describe('wizardRunDetailsLogic', () => {
     )
 
     it.each(['back', 'another selection'] as const)('does not reopen a delayed linked run after %s', async (change) => {
-        let resolveRun!: (run: WizardRunApi) => void
+        let resolveRun!: (run: WizardRunDetailApi) => void
         const otherRun = { ...makeRun(), id: 'other-run' }
         mockWizardRunsRetrieve
-            .mockReturnValueOnce(new Promise<WizardRunApi>((resolve) => (resolveRun = resolve)))
+            .mockReturnValueOnce(new Promise<WizardRunDetailApi>((resolve) => (resolveRun = resolve)))
             .mockResolvedValue(otherRun)
         router.actions.push(urls.wizardRuns(), { run: RUN_ID })
         if (change === 'back') {

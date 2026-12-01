@@ -28,6 +28,7 @@ from products.wizard.backend.facade.contracts import (
     UpdateWizardRunTaskInput,
     UpsertWizardSessionInput,
     WizardDetectedWarehouseSource,
+    WizardDiscovery,
     WizardInstallStatusDTO,
     WizardProgram,
     WizardRunArtifactDTO,
@@ -139,8 +140,8 @@ def create_run_with_result(params: CreateWizardRunInput) -> WizardRunCreationRes
     return run_service.create_run_with_result(params)
 
 
-def get_run(team_id: int, run_id: UUID) -> WizardRunDTO:
-    return run_service.get_run(team_id, run_id)
+def get_run(team_id: int, run_id: UUID, *, with_discovery: bool = True) -> WizardRunDTO:
+    return run_service.get_run(team_id, run_id, with_discovery=with_discovery)
 
 
 def start_install(params: StartWizardInstallInput) -> WizardRunCreationResult:
@@ -161,6 +162,7 @@ async def subscribe_to_run_updates(team_id: int, run_id: UUID) -> AsyncIterator[
 
 
 def list_runs(params: ListWizardRunsInput, page: PageRequest) -> Page[WizardRunDTO]:
+    """Runs from newest to oldest, each without its `discovery`, which `get_run` returns."""
     return run_service.list_runs(params, page)
 
 
@@ -189,6 +191,10 @@ def update_run_status(
         outcome=outcome,
         outcome_reason=outcome_reason,
     )
+
+
+def update_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) -> WizardRunDTO:
+    return run_service.update_run_discovery(team_id, run_id, discovery)
 
 
 def update_run_task_list(

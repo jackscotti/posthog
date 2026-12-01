@@ -146,7 +146,7 @@ class TestWizardRunTasks(APIBaseTest):
 
         listed = self.client.get(url).json()
         assert [run["id"] for run in listed["results"]] == [str(self.wizard_run.id)]
-        assert self.client.get(f"{url}{self.wizard_run.id}/").json() == listed["results"][0]
+        assert self.client.get(f"{url}{self.wizard_run.id}/").json() == {**listed["results"][0], "discovery": None}
         assert self.client.get(f"{url}{other_run.id}/").status_code == 404
         assert self.client.get(f"{url}{'-' * 36}/").status_code == 404
         assert self.client.get(f"/api/projects/{other_team.id}/wizard/runs/").status_code == 403

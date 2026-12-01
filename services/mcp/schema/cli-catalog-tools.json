@@ -57995,7 +57995,11 @@
         },
         "response": {
             "list": false,
-            "filter": null,
+            "filter": {
+                "kind": "omit",
+                "fields": ["discovery"],
+                "expandable": []
+            },
             "stripNulls": false,
             "enrich": null,
             "agentNote": null,

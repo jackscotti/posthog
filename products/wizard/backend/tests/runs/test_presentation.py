@@ -101,6 +101,7 @@ class TestWizardRunViewSet(APIBaseTest):
                 "deadline_at": None,
                 "outcome": None,
                 "outcome_reason": None,
+                "discovery": None,
             },
         )
 

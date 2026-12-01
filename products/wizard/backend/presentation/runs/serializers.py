@@ -24,6 +24,7 @@ from products.wizard.backend.facade.enums import (
 )
 from products.wizard.backend.facade.errors import InvalidRepositoryError
 from products.wizard.backend.facade.validation import is_wizard_error_code
+from products.wizard.backend.presentation.discovery import WizardDiscoverySerializer
 from products.wizard.backend.presentation.registry.serializers import WizardProgramSerializer
 
 
@@ -362,6 +363,17 @@ class WizardRunSerializer(serializers.Serializer):
         read_only=True,
         allow_null=True,
         help_text="What the outcome came from, such as `no-projects` or `has-posthog`, or null without an outcome.",
+    )
+
+
+class WizardRunDetailSerializer(WizardRunSerializer):
+    discovery = WizardDiscoverySerializer(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The projects the setup agent found, their traits, and the project the run works in. "
+            "Null until the setup agent reports them."
+        ),
     )
 
 

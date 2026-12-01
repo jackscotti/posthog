@@ -23,7 +23,11 @@ from products.wizard.backend.facade import api as wizard_facade
 from products.wizard.backend.facade.contracts import ListWizardRunsInput, WizardRunDTO
 from products.wizard.backend.facade.enums import WizardRunEnvironment, WizardRunStatus
 from products.wizard.backend.facade.errors import IllegalStatusTransitionError, WizardRunNotFoundError
-from products.wizard.backend.presentation.permissions import WizardRunAuthenticationRequired
+from products.wizard.backend.presentation.discovery import WizardDiscoverySerializer, discovery_to_contract
+from products.wizard.backend.presentation.permissions import (
+    WizardRunAuthenticationRequired,
+    WizardRunDiscoveryAuthenticationRequired,
+)
 from products.wizard.backend.presentation.runs.errors import (
     WIZARD_RUN_CREATION_ERRORS,
     WizardRunCreationError,
@@ -33,6 +37,7 @@ from products.wizard.backend.presentation.runs.pagination import WizardRunPagina
 from products.wizard.backend.presentation.runs.serializers import (
     UpdateWizardRunTaskListSerializer,
     WizardRunCreateRequestSerializer,
+    WizardRunDetailSerializer,
     WizardRunErrorSerializer,
     WizardRunSerializer,
     WizardRunStatusUpdateRequestSerializer,
@@ -120,7 +125,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
     @extend_schema(
         request=WizardRunCreateRequestSerializer,
         responses={
-            201: WizardRunSerializer,
+            201: WizardRunDetailSerializer,
             400: OpenApiResponse(response=WizardRunErrorSerializer),
             403: OpenApiResponse(response=WizardRunErrorSerializer),
             404: OpenApiResponse(response=WizardRunErrorSerializer),
@@ -148,7 +153,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
 
         response_status = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
 
-        return Response(WizardRunSerializer(result.run).data, status=response_status)
+        return Response(WizardRunDetailSerializer(result.run).data, status=response_status)
 
     @staticmethod
     def _validate_cloud_creation(request: Request) -> None:
@@ -159,7 +164,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
 
     @extend_schema(
         responses={
-            200: WizardRunSerializer,
+            200: WizardRunDetailSerializer,
             404: OpenApiResponse(response=WizardRunErrorSerializer),
         },
         description="Retrieve a Wizard run in this project.",
@@ -167,7 +172,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
     # GET /projects/:projectId/wizard/runs/:runId
     def retrieve(self, request: Request, *args: object, **kwargs: object) -> Response:
         run = self._get_run()
-        return Response(WizardRunSerializer(run).data)
+        return Response(WizardRunDetailSerializer(run).data)
 
     @extend_schema(
         description="Stream the current run state and subsequent updates. Use EventSource to consume this endpoint.",
@@ -186,7 +191,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
     @extend_schema(
         request=WizardRunStatusUpdateRequestSerializer,
         responses={
-            200: WizardRunSerializer,
+            200: WizardRunDetailSerializer,
             400: OpenApiResponse(response=WizardRunErrorSerializer),
             403: OpenApiResponse(response=WizardRunErrorSerializer),
             404: OpenApiResponse(response=WizardRunErrorSerializer),
@@ -231,7 +236,7 @@ class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
                 code="invalid_transition",
             )
 
-        return Response(WizardRunSerializer(run).data)
+        return Response(WizardRunDetailSerializer(run).data)
 
     def _get_run(self) -> WizardRunDTO:
         try:
@@ -291,3 +296,58 @@ class WizardRunTasksViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
             return wizard_facade.get_run(self.team_id, UUID(cast(str, self.kwargs["run_id"])))
         except WizardRunNotFoundError:
             raise NotFound("No Wizard run was found for this project.")
+
+
+class WizardRunDiscoveryViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
+    """
+    API endpoint for what a Wizard run found in its workspace and the project it works in.
+
+    Only the Wizard reports the discovery data of its own run.
+    """
+
+    permission_classes = [WizardRunDiscoveryAuthenticationRequired]
+    scope_object = "wizard_run"
+    scope_object_write_actions = ["discovery"]
+    http_method_names = ["put", "head", "options"]
+    pagination_class = None
+    lookup_field = "run_id"
+    lookup_value_regex = "[0-9a-fA-F-]{36}"
+
+    def get_throttles(self) -> list:
+        return [WizardRunReadThrottle()]
+
+    # PUT /projects/:projectId/wizard/runs/:runId/discovery
+    @extend_schema(
+        request=WizardDiscoverySerializer,
+        responses={
+            204: None,
+            400: OpenApiResponse(response=WizardRunErrorSerializer),
+            403: OpenApiResponse(response=WizardRunErrorSerializer),
+            404: OpenApiResponse(response=WizardRunErrorSerializer),
+        },
+        description=(
+            "Store the projects the setup agent found, their traits, and the project the run works in. "
+            "A later call replaces what is stored."
+        ),
+    )
+    @action(detail=True, methods=["put"], url_path="discovery")
+    def discovery(self, request: Request, *args: object, **kwargs: object) -> Response:
+        run = self._get_agent_run()
+        serializer = WizardDiscoverySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        wizard_facade.update_run_discovery(self.team_id, run.id, discovery_to_contract(serializer.validated_data))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _get_run(self) -> WizardRunDTO:
+        try:
+            return wizard_facade.get_run(self.team_id, UUID(cast(str, self.kwargs["run_id"])))
+        except WizardRunNotFoundError:
+            raise NotFound("No Wizard run was found for this project.")
+
+    def _get_agent_run(self) -> WizardRunDTO:
+        if not isinstance(self.request.successful_authenticator, OAuthAccessTokenAuthentication):
+            raise PermissionDenied("Use the setup agent's OAuth credentials to update this Wizard run.")
+        run = self._get_run()
+        if run.created_by_id != self.request.user.id:
+            raise PermissionDenied("Only the user who started this Wizard run can update it.")
+        return run

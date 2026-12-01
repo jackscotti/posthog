@@ -144,7 +144,8 @@ class TestWizardInstallViewSet(APIBaseTest):
         runs_url = f"/api/projects/{self.team.id}/wizard/runs/"
         run = self.client.get(f"{runs_url}{run_id}/").json()
         self.assertEqual(run["environment"], "cloud")
-        self.assertEqual(self.client.get(runs_url).json()["results"], [run])
+        listed = {key: value for key, value in run.items() if key != "discovery"}
+        self.assertEqual(self.client.get(runs_url).json()["results"], [listed])
         self.assertEqual(self.client.get(self._url(run_id)).status_code, status.HTTP_403_FORBIDDEN)
 
     def test_disabled_cloud_execution_hides_both_endpoints(self) -> None:

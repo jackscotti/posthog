@@ -20,6 +20,7 @@ from products.wizard.backend.facade.validation import (
     validate_optional_workspace_metadata_value,
     validate_workspace_metadata_value,
 )
+from products.wizard.backend.logic.discovery import discovery_from_mapping
 from products.wizard.backend.logic.programs import program_from_mapping
 from products.wizard.backend.models import WizardRun
 
@@ -45,7 +46,7 @@ def record_to_workspace(workspace_type: str, metadata: object) -> WizardWorkspac
             )
 
 
-def record_to_run(run: WizardRun) -> WizardRunDTO:
+def record_to_run(run: WizardRun, *, with_discovery: bool = True) -> WizardRunDTO:
     creator = run.created_by
 
     return WizardRunDTO(
@@ -86,6 +87,7 @@ def record_to_run(run: WizardRun) -> WizardRunDTO:
             )
             for task in run.tasks_snapshot or []
         ),
+        discovery=(discovery_from_mapping(run.discovery) if with_discovery and run.discovery is not None else None),
         outcome=WizardRunOutcome(run.outcome) if run.outcome else None,
         outcome_reason=run.outcome_reason,
     )

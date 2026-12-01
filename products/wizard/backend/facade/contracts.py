@@ -10,10 +10,14 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import JsonValue
+
 from posthog.dataclasses import frozen
 
 from .enums import (
+    WizardProjectPickedBy,
     WizardPullRequestState,
+    WizardRepoType,
     WizardRunArtifactType,
     WizardRunEnvironment,
     WizardRunOutcome,
@@ -22,6 +26,7 @@ from .enums import (
     WizardSessionRunPhase,
     WizardSessionTaskStatus,
     WizardTaskStatus,
+    WizardTraitSource,
 )
 
 STALE_AFTER = timedelta(minutes=10)
@@ -215,6 +220,58 @@ class WizardRunTaskDTO:
 
 
 @frozen
+class WizardTraitSourceAnswer:
+    source: WizardTraitSource
+    # Any JSON value: the wizard owns the trait names and the type of each trait.
+    value: JsonValue
+    confidence: float | None = None
+
+
+@frozen
+class WizardDiscoveryProject:
+    # Path from the workspace root. "." is that root.
+    path: str
+    # The settled value of each trait, keyed by the wizard's trait name.
+    traits: dict[str, JsonValue]
+    sources: dict[str, tuple[WizardTraitSourceAnswer, ...]]
+    # Names of the traits whose sources disagree.
+    unsettled: tuple[str, ...]
+
+
+@frozen
+class WizardProjectOption:
+    path: str
+    framework: str | None
+    framework_name: str | None
+    eligible: bool
+    # Null when the project is eligible.
+    exclusion_reason: str | None
+    is_main_app: bool
+
+
+@frozen
+class WizardDiscoverySelection:
+    program_id: str
+    projects: tuple[WizardProjectOption, ...]
+    default_project: str
+    selected_project: str
+    picked_by: WizardProjectPickedBy
+
+
+@frozen
+class WizardDiscovery:
+    repo_type: WizardRepoType
+    workspace_tool: str | None
+    # False when the walk hit a cap or framework detection did not reach every project.
+    complete: bool
+    # The true total, which can be more than the number of projects listed.
+    project_count: int
+    projects: tuple[WizardDiscoveryProject, ...]
+    # None for a program that picks no project.
+    selection: WizardDiscoverySelection | None
+
+
+@frozen
 class WizardRunDTO:
     id: UUID
     team_id: int
@@ -233,6 +290,7 @@ class WizardRunDTO:
     deadline_at: datetime | None
     created_by: WizardRunCreatorDTO | None = None
     tasks: tuple[WizardRunTaskDTO, ...] = ()
+    discovery: WizardDiscovery | None = None
     outcome: WizardRunOutcome | None = None
     outcome_reason: str | None = None
 
@@ -309,6 +367,8 @@ class WizardScanSignal:
 class WizardScanTool:
     kind: str
     signals: tuple[WizardScanSignal, ...]
+    # Path of the project that uses the tool, from the workspace root.
+    project: str | None = None
 
 
 @frozen
@@ -323,6 +383,7 @@ class RecordWizardScanInput:
     tools: tuple[WizardScanTool, ...]
     # False when the wizard could not walk the whole workspace, so a missing tool may not be gone.
     complete: bool = True
+    discovery: WizardDiscovery | None = None
 
 
 @frozen

@@ -45,6 +45,9 @@ tools:
         param_overrides:
             run_id:
                 description: The run ID from wizard-run-list or wizard-install-start.
+        response:
+            exclude:
+                - discovery
     wizard-run-list:
         operation: wizard_runs_list
         enabled: true

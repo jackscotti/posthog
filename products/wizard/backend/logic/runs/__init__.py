@@ -8,6 +8,7 @@ from products.wizard.backend.logic.runs.lifecycle import (
     list_runs,
     start_run,
     transition_run,
+    update_run_discovery,
     update_run_stage,
     update_run_task_list,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "list_runs",
     "start_run",
     "transition_run",
+    "update_run_discovery",
     "update_run_stage",
     "validate_git_branch_name",
     "validate_git_repository_name",

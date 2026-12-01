@@ -7,7 +7,7 @@ import { expectLogic } from 'kea-test-utils'
 import { initKeaTests } from '~/test/init'
 
 import { wizardRunsRetrieve } from '../../generated/api'
-import type { WizardRunApi } from '../../generated/api.schemas'
+import type { WizardRunDetailApi } from '../../generated/api.schemas'
 import { loadWizardRunArtifacts } from '../../lib/wizardApi'
 import { wizardRunDetailsLogic } from '../../logics/wizardRunDetailsLogic'
 import { wizardRunSyncLogic } from '../../logics/wizardRunSyncLogic'
@@ -26,7 +26,7 @@ describe('WizardRunSceneSyncDetailsDialog', () => {
     it('keeps its stream across detail refreshes and reuses the dialog artifact request', async () => {
         initKeaTests()
         const restoreEventSource = installMockEventSource()
-        const run: WizardRunApi = {
+        const run: WizardRunDetailApi = {
             id: 'example-run',
             team_id: 1,
             created_by_id: 1,
@@ -54,6 +54,7 @@ describe('WizardRunSceneSyncDetailsDialog', () => {
             deadline_at: null,
             outcome: null,
             outcome_reason: null,
+            discovery: null,
         }
         jest.mocked(wizardRunsRetrieve).mockResolvedValue(run)
         const sync = wizardRunSyncLogic({ projectId: '1' })
