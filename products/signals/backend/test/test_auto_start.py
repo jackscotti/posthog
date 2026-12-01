@@ -352,6 +352,7 @@ def test_persisted_research_reviewers_require_confirmation(organization, team, c
         return SimpleNamespace(task_id=task.id, latest_run=SimpleNamespace(id=run.id))
 
     with (
+        patch("products.signals.backend.github_optional.ResearchAccessPolicy.repository_available", return_value=True),
         patch(
             "products.signals.backend.auto_start.database_sync_to_async",
             side_effect=lambda f, **kw: sync_to_async(f, thread_sensitive=True),
@@ -965,6 +966,7 @@ def test_create_implementation_task_threads_resolved_runtime(organization, team)
         (None, False, False, True, Priority.P2),
         (True, True, False, True, Priority.P2),
         (True, False, True, False, Priority.P2),
+        (True, False, False, False, Priority.P2),
         (True, False, True, True, Priority.P2),
         (None, False, False, True, Priority.P3),
     ],
@@ -1053,7 +1055,7 @@ async def test_team_autostart_switch_gates_reviewerless_fallback(
     # The row keeps the P4 column default, so a team with a null switch runs on P2 and holds back a P3 report.
     held_back_as_unchosen = autostart_enabled is None and report_priority == Priority.P3
     assert (mock_create.call_count == 1) is (
-        autostart_enabled is not False and (not pilot or repository_available) and not held_back_as_unchosen
+        autostart_enabled is not False and repository_available and not held_back_as_unchosen
     )
 
     if concurrent_edit:

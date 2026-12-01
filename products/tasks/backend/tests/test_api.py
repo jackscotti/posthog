@@ -3282,6 +3282,7 @@ class TestTaskAPI(BaseTaskAPITest):
             # a scout's no-repo selection is not authoritative for a human "Create PR" click, so it
             # falls through to the cascade rather than making a task that can never push
             ("persisted_no_repo", True, None, "acme/web"),
+            ("without_access", True, "example/app", None, False, False),
             ("pilot_without_access", True, "example/app", None, True, False),
             ("pilot_with_access", True, "example/app", "example/app", True, True),
             ("pilot_temporary_failure", True, "example/app", None, True, True, True),
@@ -3362,7 +3363,7 @@ class TestTaskAPI(BaseTaskAPITest):
             self.assertEqual(response.headers["Retry-After"], "30")
             self.assertFalse(Task.objects.filter(signal_report=report).exists())
             return
-        if pilot and not repository_available:
+        if not repository_available:
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertFalse(Task.objects.filter(signal_report=report).exists())
             return
