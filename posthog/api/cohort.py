@@ -1349,7 +1349,7 @@ def _restricted_event_property_names(restricted: RestrictedPropertyNames) -> set
     if flags := restricted_feature_flag_names(restricted.event):
         names |= {f"$feature_flags.{flag}" for flag in flags} | {"$active_feature_flags"}
     # Native event JSON stores the raw text of properties it could not parse under this key.
-    if restricted.event or restricted.person:
+    if restricted.event or restricted.person or restricted.group_property_names(None):
         names.add(UNPARSEABLE_PROPERTIES_KEY)
     return names
 
@@ -1441,46 +1441,67 @@ def _referenced_criteria(properties: list[Property], team: Team) -> Iterator[tup
                 yield _definition_label("Action", matched_action.name, matched_action.id), step_properties
 
 
-def _restricted_property_error(detail: str) -> ValidationError:
-    return ValidationError(detail=detail, code="restricted_property")
-
-
-def _reject_unreadable_own_criteria(
+def _own_criteria_refusal(
     candidate: list[Property], stored: list[Property], restricted: RestrictedPropertyNames
-) -> None:
+) -> str | None:
     own_keys = _unreadable_property_keys(candidate, restricted)
     if own_keys:
         keys = ", ".join(sorted(own_keys))
         if _unreadable_property_keys(stored, restricted):
-            raise _restricted_property_error(
+            return (
                 f"This cohort's criteria use properties you don't have access to ({keys}). "
                 "Ask someone with access to change its criteria."
             )
-        raise _restricted_property_error(
+        return (
             f"You don't have access to these properties, so cohort criteria can't use them: {keys}. "
             "Remove them, or ask someone with access to add them."
         )
     if _uses_unchecked_filter(candidate):
-        raise _restricted_property_error(
+        return (
             "Some properties are hidden from you, so cohort criteria can't use SQL expression filters or other "
             "filters that can read any property. Remove that filter, or ask someone with access to add it."
         )
+    return None
 
 
-def _reject_unreadable_referenced_criteria(
+def _referenced_criteria_refusal(
     label: str, properties: list[Property], restricted: RestrictedPropertyNames
-) -> None:
+) -> str | None:
     keys = _unreadable_property_keys(properties, restricted)
     if not keys and not _uses_unchecked_filter(properties):
-        return
+        return None
     what = (
         f"properties you don't have access to ({', '.join(sorted(keys))})"
         if keys
         else "a filter that can read any property, such as a SQL expression"
     )
-    raise _restricted_property_error(
-        f"{label} uses {what}, so this cohort can't use it. Remove that criterion, or ask someone with access to add it."
-    )
+    return f"{label} uses {what}, so this cohort can't use it. Remove that criterion, or ask someone with access to add it."
+
+
+def _restricted_property_names(user: object, team: Team) -> RestrictedPropertyNames | None:
+    """The property names `user` cannot read, or None when nothing is hidden from them."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return None
+    restrictions = get_restricted_properties_with_group_type_index_for_team(user=cast(User, user), team_id=team.pk)
+    return split_restricted_property_names(restrictions) if restrictions else None
+
+
+def unreadable_criteria_refusal(filters: object, *, stored_filters: object, team: Team, user: object) -> str | None:
+    """Why `user` can't save these cohort filters, or None when they can read every property the filters reach.
+
+    The check covers the dynamic cohorts and actions the filters reach, at any depth. `stored_filters` are the cohort's
+    saved filters, which pick the message.
+    """
+    restricted = _restricted_property_names(user, team)
+    if restricted is None:
+        return None
+    candidate = _flat_properties(filters)
+    if refusal := _own_criteria_refusal(candidate, _flat_properties(stored_filters), restricted):
+        return refusal
+    for label, properties in _referenced_criteria(candidate, team):
+        if refusal := _referenced_criteria_refusal(label, properties, restricted):
+            return refusal
+    return None
 
 
 def _team_from_serializer_context(context: dict[str, Any]) -> Optional[Team]:
@@ -2380,8 +2401,7 @@ class CohortSerializer(SearchMatchTypeSerializerMixin, serializers.ModelSerializ
             return
 
         candidate_filters = self._effective_filters_after_update(attrs)
-        candidate = _flat_properties(candidate_filters)
-        if not candidate:
+        if not _flat_properties(candidate_filters):
             return
         # Passing no attrs reads the stored definition.
         stored_filters = self._effective_filters_after_update({})
@@ -2391,21 +2411,14 @@ class CohortSerializer(SearchMatchTypeSerializerMixin, serializers.ModelSerializ
         team = _team_from_serializer_context(self.context)
         if team is None:
             return
-        restricted = self._restricted_property_names(team)
-        if restricted is None:
-            return
-
-        _reject_unreadable_own_criteria(candidate, _flat_properties(stored_filters), restricted)
-        for label, properties in _referenced_criteria(candidate, team):
-            _reject_unreadable_referenced_criteria(label, properties, restricted)
-
-    def _restricted_property_names(self, team: Team) -> RestrictedPropertyNames | None:
-        """The property names the requesting member cannot read, or None when nothing is hidden from them."""
-        user = getattr(self.context.get("request"), "user", None)
-        if user is None or not user.is_authenticated:
-            return None
-        restrictions = get_restricted_properties_with_group_type_index_for_team(user=cast(User, user), team_id=team.pk)
-        return split_restricted_property_names(restrictions) if restrictions else None
+        refusal = unreadable_criteria_refusal(
+            candidate_filters,
+            stored_filters=stored_filters,
+            team=team,
+            user=getattr(self.context.get("request"), "user", None),
+        )
+        if refusal:
+            raise ValidationError(detail=refusal, code="restricted_property")
 
     def _parse_csv_upload(self, attrs: dict) -> ParsedCsvIds | None:
         # Runs in validate() so that every CSV rejection, the size and row limits included, happens before

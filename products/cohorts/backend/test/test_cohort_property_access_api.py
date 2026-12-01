@@ -11,6 +11,7 @@ from posthog.models import OrganizationMembership
 from products.access_control.backend.facade.contracts import PropertyAccessLevel
 from products.access_control.backend.facade.testing import create_property_access_control
 from products.actions.backend.facade.testing import create_action
+from products.cohorts.backend.facade.api import create_cohort_from_filters
 from products.cohorts.backend.models.cohort import Cohort
 from products.event_definitions.backend.models import PropertyDefinition
 
@@ -172,6 +173,15 @@ class TestCohortPropertyAccessControl(APIBaseTest):
                 400,
             ),
             (
+                "unparseable_properties_text_with_a_group_restriction",
+                ("industry", PropertyDefinition.Type.GROUP, 0),
+                _behavioral(
+                    [{"key": "$unparseable_properties", "type": "event", "value": "retail", "operator": "icontains"}]
+                ),
+                {},
+                400,
+            ),
+            (
                 "feature_flags_map",
                 ("$feature/secret-flag", PropertyDefinition.Type.EVENT),
                 _behavioral([{"key": "$feature_flags", "type": "event", "value": "secret", "operator": "icontains"}]),
@@ -216,6 +226,21 @@ class TestCohortPropertyAccessControl(APIBaseTest):
             self.assertFalse(Cohort.objects.filter(team=self.team, name="new cohort").exists())
         else:
             self.assertEqual(response.status_code, expected, response.json())
+
+    def test_workflow_import_creating_a_cohort_on_a_property_the_member_cannot_read(self):
+        self._restrict("salary", PropertyDefinition.Type.PERSON)
+
+        with self.assertRaisesRegex(ValueError, "salary"):
+            create_cohort_from_filters(
+                team_id=self.team.pk,
+                user_id=self.user.pk,
+                was_impersonated=False,
+                name="earners",
+                description="",
+                filters=_filters(SALARY),
+            )
+
+        self.assertFalse(Cohort.objects.filter(team=self.team, name="earners").exists())
 
     def test_update_adding_a_property_the_member_cannot_read(self):
         self._restrict("salary", PropertyDefinition.Type.PERSON)
