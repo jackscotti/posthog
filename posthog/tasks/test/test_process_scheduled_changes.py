@@ -24,6 +24,11 @@ from posthog.models.team import Team
 from posthog.tasks.process_scheduled_changes import process_scheduled_changes, resolve_schedule_timezone
 
 from products.cohorts.backend.models.cohort import Cohort
+from products.feature_flags.backend.api.test.feature_flag_write_test_helpers import (
+    SALARY,
+    SALARY_CONDITION,
+    restrict_properties,
+)
 from products.feature_flags.backend.models.feature_flag import FeatureFlag
 from products.feature_flags.backend.models.scheduled_change import ScheduledChange
 
@@ -239,6 +244,39 @@ class TestProcessScheduledChanges(APIBaseTest, QueryMatchingTest):
         failure_data = json.loads(scheduled_change.failure_reason)
         assert failure_data["error_classification"] == classification
         assert expected_error in failure_data["error"]
+
+    def test_scheduled_condition_on_a_property_the_scheduler_cannot_read_is_not_retried(self) -> None:
+        restrict_properties(self, [SALARY])
+        feature_flag = FeatureFlag.objects.create(
+            name="Flag 1",
+            key="flag-1",
+            active=True,
+            filters={"groups": [{"properties": [], "rollout_percentage": 100}]},
+            team=self.team,
+            created_by=self.user,
+        )
+        scheduled_change = ScheduledChange.objects.create(
+            team=self.team,
+            record_id=feature_flag.id,
+            model_name="FeatureFlag",
+            payload={
+                "operation": "add_release_condition",
+                "value": {"groups": [{"properties": [SALARY_CONDITION], "rollout_percentage": 100}]},
+            },
+            scheduled_at=(datetime.now(UTC) - timedelta(seconds=30)),
+            created_by=self.user,
+        )
+
+        process_scheduled_changes()
+
+        feature_flag.refresh_from_db()
+        scheduled_change.refresh_from_db()
+        assert feature_flag.filters["groups"][0]["properties"] == []
+        assert scheduled_change.executed_at is not None
+        assert scheduled_change.failure_reason is not None
+        failure_data = json.loads(scheduled_change.failure_reason)
+        assert failure_data["error_classification"] == "unrecoverable"
+        assert failure_data["will_retry"] is False
 
     def test_schedule_feature_flag_invalid_payload(self) -> None:
         feature_flag = FeatureFlag.objects.create(
