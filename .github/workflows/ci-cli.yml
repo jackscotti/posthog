@@ -173,6 +173,7 @@ jobs:
                       /tools/openapi-codegen/
                       /products/posthog_ai/skills/querying-posthog-data/references/guidelines.md
                       /products/ai_observability/backend/prompts/parser_recipe_examples.yaml
+                      /products/signals/mcp/instructions/
                       /products/notebooks/
                       /products/product_analytics/mcp/apps/explainChart/
                   sparse-checkout-cone-mode: false
