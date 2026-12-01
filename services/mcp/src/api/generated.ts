@@ -100908,6 +100908,29 @@ export namespace Schemas {
       archived?: boolean;
     }
 
+    export interface PatchedServiceAccountAPIKeyWrite {
+      /**
+         * Name given to the API key.
+         * @maxLength 40
+         */
+      label?: string;
+      /**
+         * What the key is used for.
+         * @maxLength 1000
+         * @nullable
+         */
+      description?: string | null;
+      /** API scopes granted to the key. Use '*' for all scopes. */
+      scopes?: string[];
+      /** Project IDs to restrict the key to within this organization. Empty means all projects the account can access. */
+      scoped_teams?: number[];
+      /**
+         * When the key stops working. Null means the key never expires.
+         * @nullable
+         */
+      expires_at?: string | null;
+    }
+
     export interface PatchedServiceAccountWrite {
       /**
          * Display name of the service account.
@@ -104077,6 +104100,14 @@ export namespace Schemas {
       value?: unknown;
       /** Property keys and values to set together, instead of 'key' and 'value'. One request sets up to 1000 properties and emits a single $set event. */
       properties?: PersonUpdatePropertyRequestProperties;
+    }
+
+    export interface PersonalAPIKeyRoll {
+      /**
+         * When the rolled key stops working. Null means the key never expires. Omit it to keep the key's current expiry.
+         * @nullable
+         */
+      expires_at?: string | null;
     }
 
     /**
@@ -122310,6 +122341,16 @@ export namespace Schemas {
          * @nullable
          */
       readonly mask_value: string | null;
+      /**
+         * What the key is used for.
+         * @nullable
+         */
+      readonly description: string | null;
+      /**
+         * When the key was last rotated.
+         * @nullable
+         */
+      readonly last_rolled_at: string | null;
       /** API scopes granted to the key. */
       readonly scopes: readonly string[];
       /**
@@ -122342,6 +122383,12 @@ export namespace Schemas {
          * @maxLength 40
          */
       label: string;
+      /**
+         * What the key is used for.
+         * @maxLength 1000
+         * @nullable
+         */
+      description?: string | null;
       /** API scopes granted to the key. Use '*' for all scopes. */
       scopes: string[];
       /** Project IDs to restrict the key to within this organization. Empty means all projects the account can access. */
@@ -122363,6 +122410,16 @@ export namespace Schemas {
          * @nullable
          */
       readonly mask_value: string | null;
+      /**
+         * What the key is used for.
+         * @nullable
+         */
+      readonly description: string | null;
+      /**
+         * When the key was last rotated.
+         * @nullable
+         */
+      readonly last_rolled_at: string | null;
       /** API scopes granted to the key. */
       readonly scopes: readonly string[];
       /**
@@ -122387,7 +122444,7 @@ export namespace Schemas {
          * @nullable
          */
       readonly expires_at: string | null;
-      /** Secret key value, returned only when the key is created. */
+      /** Secret key value, returned only when the key is created or rolled. */
       readonly value: string;
     }
 
