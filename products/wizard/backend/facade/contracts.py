@@ -16,6 +16,7 @@ from posthog.dataclasses import frozen
 
 from .enums import (
     WizardProjectPickedBy,
+    WizardProjectSelectionStatus,
     WizardPullRequestState,
     WizardRepoType,
     WizardRunArtifactType,
@@ -272,6 +273,28 @@ class WizardDiscovery:
 
 
 @frozen
+class AskWizardProjectSelectionInput:
+    team_id: int
+    run_id: UUID
+    program_id: str
+    projects: tuple[WizardProjectOption, ...]
+    default_project: str
+    timeout_seconds: int
+
+
+@frozen
+class WizardProjectSelectionDTO:
+    status: WizardProjectSelectionStatus
+    program_id: str
+    projects: tuple[WizardProjectOption, ...]
+    default_project: str
+    selected_project: str | None
+    asked_at: datetime
+    expires_at: datetime
+    answered_at: datetime | None
+
+
+@frozen
 class WizardRunDTO:
     id: UUID
     team_id: int
@@ -291,6 +314,7 @@ class WizardRunDTO:
     created_by: WizardRunCreatorDTO | None = None
     tasks: tuple[WizardRunTaskDTO, ...] = ()
     discovery: WizardDiscovery | None = None
+    project_selection: WizardProjectSelectionDTO | None = None
     outcome: WizardRunOutcome | None = None
     outcome_reason: str | None = None
 

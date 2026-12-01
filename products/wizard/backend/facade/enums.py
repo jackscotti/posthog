@@ -117,3 +117,9 @@ class WizardProjectPickedBy(LabeledStrEnum):
     CALLER = "caller", "caller"
     DEFAULT = "default", "default"
     APP = "app", "app"
+
+
+class WizardProjectSelectionStatus(LabeledStrEnum):
+    PENDING = "pending", "pending"
+    ANSWERED = "answered", "answered"
+    EXPIRED = "expired", "expired"

@@ -1,12 +1,19 @@
 from collections.abc import Mapping
 from typing import cast
+from uuid import UUID
 
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema_field
 from rest_framework import serializers
 
 from products.wizard.backend.facade import api as wizard_facade
-from products.wizard.backend.facade.config import WIZARD_REASON_MAX_LENGTH, WIZARD_REASON_PATTERN
+from products.wizard.backend.facade.config import (
+    WIZARD_DISCOVERY_MAX_PROJECTS,
+    WIZARD_PROJECT_PATH_MAX_LENGTH,
+    WIZARD_REASON_MAX_LENGTH,
+    WIZARD_REASON_PATTERN,
+)
 from products.wizard.backend.facade.contracts import (
+    AskWizardProjectSelectionInput,
     CreateWizardRunInput,
     GitRepositoryWorkspace,
     LocalFolderWorkspace,
@@ -14,6 +21,7 @@ from products.wizard.backend.facade.contracts import (
     WizardWorkspace,
 )
 from products.wizard.backend.facade.enums import (
+    WizardProjectSelectionStatus,
     WizardRunEnvironment,
     WizardRunErrorCode,
     WizardRunOutcome,
@@ -24,7 +32,13 @@ from products.wizard.backend.facade.enums import (
 )
 from products.wizard.backend.facade.errors import InvalidRepositoryError
 from products.wizard.backend.facade.validation import is_wizard_error_code
-from products.wizard.backend.presentation.discovery import WizardDiscoverySerializer
+from products.wizard.backend.presentation.discovery import (
+    PROGRAM_ID_PATTERN,
+    WizardDiscoverySerializer,
+    WizardProjectOptionSerializer,
+    check_body_before_validation,
+    project_options_to_contract,
+)
 from products.wizard.backend.presentation.registry.serializers import WizardProgramSerializer
 
 
@@ -295,6 +309,82 @@ class WizardRunTaskListSerializer(serializers.Serializer):
     tasks = WizardRunTaskSerializer(many=True, read_only=True, help_text="Complete task list in snapshot order.")
 
 
+class WizardProjectSelectionSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        read_only=True,
+        choices=WizardProjectSelectionStatus.choices,
+        help_text=(
+            "`pending` while the run waits for an answer, `answered` once a project is picked, "
+            "`expired` when the wait ended with no answer and the run took the default project."
+        ),
+    )
+    program_id = serializers.CharField(read_only=True, help_text="The program that asked for a project.")
+    projects = WizardProjectOptionSerializer(
+        many=True, read_only=True, help_text="The projects the program was offered, eligible or not."
+    )
+    default_project = serializers.CharField(
+        read_only=True, help_text="Path of the project the run takes when nobody answers."
+    )
+    selected_project = serializers.CharField(
+        read_only=True, allow_null=True, help_text="Path of the project picked in PostHog, or null with no answer."
+    )
+    asked_at = serializers.DateTimeField(read_only=True, help_text="When the run asked for a project.")
+    expires_at = serializers.DateTimeField(read_only=True, help_text="When the run stops waiting for an answer.")
+    answered_at = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text="When a project was picked, or null with no answer."
+    )
+
+
+class AskWizardProjectSelectionRequestSerializer(serializers.Serializer):
+    program_id = serializers.RegexField(
+        PROGRAM_ID_PATTERN,
+        max_length=50,
+        help_text="The program that asks for a project, such as `posthog-integration`.",
+    )
+    projects = serializers.ListField(
+        child=WizardProjectOptionSerializer(),
+        max_length=WIZARD_DISCOVERY_MAX_PROJECTS,
+        help_text="The projects the program was offered, eligible or not.",
+    )
+    default_project = serializers.CharField(
+        max_length=WIZARD_PROJECT_PATH_MAX_LENGTH,
+        help_text="Path of the project the run takes when nobody answers.",
+    )
+    timeout_seconds = serializers.IntegerField(
+        min_value=1,
+        help_text="How long the run waits for an answer, in seconds. The server caps it at 900.",
+    )
+
+    def to_internal_value(self, data: object) -> dict[str, object]:
+        check_body_before_validation(data)
+        return super().to_internal_value(data)
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        projects = cast(list[dict[str, object]], attrs["projects"])
+        if len({project["path"] for project in projects}) != len(projects):
+            raise serializers.ValidationError({"projects": "Send each project path once."})
+        if not any(project["eligible"] for project in projects):
+            raise serializers.ValidationError({"projects": "Send at least one eligible project."})
+        return attrs
+
+    def to_contract(self, *, team_id: int, run_id: UUID) -> AskWizardProjectSelectionInput:
+        return AskWizardProjectSelectionInput(
+            team_id=team_id,
+            run_id=run_id,
+            program_id=cast(str, self.validated_data["program_id"]),
+            projects=project_options_to_contract(self.validated_data["projects"]),
+            default_project=cast(str, self.validated_data["default_project"]),
+            timeout_seconds=cast(int, self.validated_data["timeout_seconds"]),
+        )
+
+
+class AnswerWizardProjectSelectionRequestSerializer(serializers.Serializer):
+    project = serializers.CharField(
+        max_length=WIZARD_PROJECT_PATH_MAX_LENGTH,
+        help_text="Path of the project to run in. It must be an eligible project of the pending selection.",
+    )
+
+
 class WizardRunSerializer(serializers.Serializer):
     id = serializers.UUIDField(read_only=True, help_text="Unique ID of the Wizard run.")
     team_id = serializers.IntegerField(read_only=True, help_text="Project that owns the Wizard run.")
@@ -363,6 +453,11 @@ class WizardRunSerializer(serializers.Serializer):
         read_only=True,
         allow_null=True,
         help_text="What the outcome came from, such as `no-projects` or `has-posthog`, or null without an outcome.",
+    )
+    project_selection = WizardProjectSelectionSerializer(
+        read_only=True,
+        allow_null=True,
+        help_text="The project selection the run asked PostHog to answer, or null when it asked nothing.",
     )
 
 

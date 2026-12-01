@@ -50,7 +50,7 @@ type RunStreamState = Pick<
     'status' | 'stage' | 'error_code' | 'error_message' | 'updated_at' | 'started_at' | 'finished_at'
 > &
     // A web pod on an older release leaves these out, and the run then keeps what it already holds.
-    Partial<Pick<WizardRunApi, 'outcome' | 'outcome_reason'>> &
+    Partial<Pick<WizardRunApi, 'outcome' | 'outcome_reason' | 'project_selection'>> &
     WizardRunTaskListApi
 
 function checkRunsRetryDelayMs(error: unknown): number {
@@ -69,6 +69,7 @@ function streamRunPatch(state: RunStreamState): Partial<WizardRunApi> {
         finished_at: state.finished_at,
         ...(state.outcome !== undefined && { outcome: state.outcome }),
         ...(state.outcome_reason !== undefined && { outcome_reason: state.outcome_reason }),
+        ...(state.project_selection !== undefined && { project_selection: state.project_selection }),
     }
 }
 

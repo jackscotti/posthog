@@ -90,6 +90,7 @@ describe('wizardOnboardingCloudRunLogic', () => {
             outcome: null,
             outcome_reason: null,
             discovery: null,
+            project_selection: null,
             error_code: null,
             error_message: null,
         }

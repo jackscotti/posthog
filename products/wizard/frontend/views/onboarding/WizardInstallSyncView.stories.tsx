@@ -33,6 +33,7 @@ const run: WizardRunApi = {
     deadline_at: null,
     outcome: null,
     outcome_reason: null,
+    project_selection: null,
 }
 
 const task = (name: string, status: WizardRunTaskApi['status']): WizardRunTaskApi => ({

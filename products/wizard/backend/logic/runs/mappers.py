@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from django.utils import timezone
+
 from products.wizard.backend.facade.contracts import (
     GitRepositoryWorkspace,
     LocalFolderWorkspace,
@@ -22,6 +24,7 @@ from products.wizard.backend.facade.validation import (
 )
 from products.wizard.backend.logic.discovery import discovery_from_mapping
 from products.wizard.backend.logic.programs import program_from_mapping
+from products.wizard.backend.logic.runs.project_selection import selection_from_record
 from products.wizard.backend.models import WizardRun
 
 
@@ -46,7 +49,7 @@ def record_to_workspace(workspace_type: str, metadata: object) -> WizardWorkspac
             )
 
 
-def record_to_run(run: WizardRun, *, with_discovery: bool = True) -> WizardRunDTO:
+def record_to_run(run: WizardRun, *, now: datetime | None = None, with_discovery: bool = True) -> WizardRunDTO:
     creator = run.created_by
 
     return WizardRunDTO(
@@ -88,6 +91,11 @@ def record_to_run(run: WizardRun, *, with_discovery: bool = True) -> WizardRunDT
             for task in run.tasks_snapshot or []
         ),
         discovery=(discovery_from_mapping(run.discovery) if with_discovery and run.discovery is not None else None),
+        project_selection=(
+            selection_from_record(run.project_selection, now or timezone.now())
+            if run.project_selection is not None
+            else None
+        ),
         outcome=WizardRunOutcome(run.outcome) if run.outcome else None,
         outcome_reason=run.outcome_reason,
     )

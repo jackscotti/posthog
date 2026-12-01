@@ -579,6 +579,10 @@ BILLING_EXPORT_CONCURRENT_STREAMS = get_from_env("BILLING_EXPORT_CONCURRENT_STRE
 
 WIZARD_RUN_CREATE_THROTTLE_RATE = get_from_env("WIZARD_RUN_CREATE_THROTTLE_RATE", "30/hour")
 WIZARD_RUN_READ_THROTTLE_RATE = get_from_env("WIZARD_RUN_READ_THROTTLE_RATE", "120/minute")
+# A waiting wizard reads its project selection every 3 seconds, a third of this rate.
+WIZARD_RUN_PROJECT_SELECTION_POLL_THROTTLE_RATE = get_from_env(
+    "WIZARD_RUN_PROJECT_SELECTION_POLL_THROTTLE_RATE", "60/minute"
+)
 
 # Email domains whose signups are created already-verified (skipping the email round-trip), so
 # non-prod deploy smoke-tests can sign up and act immediately. Empty by default — prod verifies

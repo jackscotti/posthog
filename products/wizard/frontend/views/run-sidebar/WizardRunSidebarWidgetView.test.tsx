@@ -38,6 +38,7 @@ const runs: WizardRunApi[] = ['PostHog integration', 'Analytics audit', 'Error t
     deadline_at: null,
     outcome: null,
     outcome_reason: null,
+    project_selection: null,
 }))
 
 function Sidebar({

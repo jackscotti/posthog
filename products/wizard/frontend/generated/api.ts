@@ -9,6 +9,8 @@ import { apiMutator } from '../../../../frontend/src/lib/api-orval-mutator'
  * OpenAPI spec version: 1.0.0
  */
 import type {
+    AnswerWizardProjectSelectionRequestApi,
+    AskWizardProjectSelectionRequestApi,
     PaginatedWizardProgramListApi,
     PaginatedWizardRunArtifactListApi,
     PaginatedWizardRunListApi,
@@ -23,6 +25,7 @@ import type {
     WizardInstallStartApi,
     WizardInstallStartRequestApi,
     WizardInstallStatusApi,
+    WizardProjectSelectionApi,
     WizardRegistryListParams,
     WizardRunCreateRequestApi,
     WizardRunDetailApi,
@@ -324,6 +327,66 @@ export const wizardRunsDiscoveryUpdate = async (
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...options?.headers },
         body: JSON.stringify(wizardDiscoveryApi),
+    })
+}
+
+export const getWizardRunsProjectSelectionRetrieveUrl = (projectId: string, runId: string) => {
+    return `/api/projects/${projectId}/wizard/runs/${runId}/project_selection/`
+}
+
+/**
+ * Read the project selection a run asked PostHog to answer.
+ */
+export const wizardRunsProjectSelectionRetrieve = async (
+    projectId: string,
+    runId: string,
+    options?: RequestInit
+): Promise<WizardProjectSelectionApi> => {
+    return apiMutator<WizardProjectSelectionApi>(getWizardRunsProjectSelectionRetrieveUrl(projectId, runId), {
+        ...options,
+        method: 'GET',
+    })
+}
+
+export const getWizardRunsProjectSelectionUpdateUrl = (projectId: string, runId: string) => {
+    return `/api/projects/${projectId}/wizard/runs/${runId}/project_selection/`
+}
+
+/**
+ * Ask PostHog which project the run works in. The run then reads the answer from the same path until the selection is answered or expires.
+ */
+export const wizardRunsProjectSelectionUpdate = async (
+    projectId: string,
+    runId: string,
+    askWizardProjectSelectionRequestApi: AskWizardProjectSelectionRequestApi,
+    options?: RequestInit
+): Promise<WizardProjectSelectionApi> => {
+    return apiMutator<WizardProjectSelectionApi>(getWizardRunsProjectSelectionUpdateUrl(projectId, runId), {
+        ...options,
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...options?.headers },
+        body: JSON.stringify(askWizardProjectSelectionRequestApi),
+    })
+}
+
+export const getWizardRunsProjectSelectionAnswerCreateUrl = (projectId: string, runId: string) => {
+    return `/api/projects/${projectId}/wizard/runs/${runId}/project_selection/answer/`
+}
+
+/**
+ * Pick the project a waiting run works in.
+ */
+export const wizardRunsProjectSelectionAnswerCreate = async (
+    projectId: string,
+    runId: string,
+    answerWizardProjectSelectionRequestApi: AnswerWizardProjectSelectionRequestApi,
+    options?: RequestInit
+): Promise<WizardProjectSelectionApi> => {
+    return apiMutator<WizardProjectSelectionApi>(getWizardRunsProjectSelectionAnswerCreateUrl(projectId, runId), {
+        ...options,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...options?.headers },
+        body: JSON.stringify(answerWizardProjectSelectionRequestApi),
     })
 }
 

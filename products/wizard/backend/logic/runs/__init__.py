@@ -1,9 +1,12 @@
 from products.wizard.backend.logic.runs.lifecycle import (
+    answer_project_selection,
+    ask_project_selection,
     cancel_run,
     complete_run,
     create_run,
     create_run_with_result,
     fail_run,
+    get_project_selection,
     get_run,
     list_runs,
     start_run,
@@ -15,11 +18,14 @@ from products.wizard.backend.logic.runs.lifecycle import (
 from products.wizard.backend.logic.runs.validation import validate_git_branch_name, validate_git_repository_name
 
 __all__ = [
+    "answer_project_selection",
+    "ask_project_selection",
     "cancel_run",
     "complete_run",
     "create_run",
     "create_run_with_result",
     "fail_run",
+    "get_project_selection",
     "get_run",
     "list_runs",
     "start_run",

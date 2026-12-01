@@ -13,12 +13,14 @@ from posthog.paging import Page, PageRequest
 
 from products.wizard.backend.facade.config import DEFAULT_WIZARD_VERSION
 from products.wizard.backend.facade.contracts import (
+    AskWizardProjectSelectionInput,
     CreateWizardRunInput,
     GitRepositoryWorkspace,
     ListWizardRunsInput,
     LocalFolderWorkspace,
     UpdateWizardRunTaskInput,
     WizardDiscovery,
+    WizardProjectSelectionDTO,
     WizardRunCreationResult,
     WizardRunDTO,
     WizardRunTaskDTO,
@@ -36,11 +38,16 @@ from products.wizard.backend.facade.errors import (
     InvalidWorkspaceEnvironmentError,
     MissingWizardRunIdempotencyKeyError,
     WizardProgramEnvironmentNotSupportedError,
+    WizardProjectSelectionAlreadyAskedError,
+    WizardProjectSelectionNotFoundError,
+    WizardProjectSelectionNotPendingError,
     WizardRunIdempotencyConflictError,
+    WizardRunNotActiveError,
 )
 from products.wizard.backend.logic import registry as registry_service
 from products.wizard.backend.logic.runs import (
     cancellation as cancellation_service,
+    project_selection,
     store,
 )
 from products.wizard.backend.logic.runs.admission import enforce_cloud_run_creation_policy, lock_cloud_run_creation
@@ -263,8 +270,47 @@ def transition_run(
     return run
 
 
+_ACTIVE_STATUSES = (WizardRunStatus.CREATED, WizardRunStatus.RUNNING)
+
+
 def update_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) -> WizardRunDTO:
     return store.set_run_discovery(team_id, run_id, discovery)
+
+
+def ask_project_selection(params: AskWizardProjectSelectionInput) -> WizardProjectSelectionDTO:
+    with database_transaction.atomic():
+        run = store.get_run_for_update(params.team_id, params.run_id)
+        if run.status not in _ACTIVE_STATUSES:
+            raise WizardRunNotActiveError
+        # A second ask would discard the answer a person gave and start the wait again.
+        if run.project_selection is not None:
+            raise WizardProjectSelectionAlreadyAskedError
+        selection = project_selection.ask(params, timezone.now())
+        store.set_run_project_selection(params.team_id, params.run_id, selection)
+
+    return selection
+
+
+def get_project_selection(team_id: int, run_id: UUID) -> WizardProjectSelectionDTO:
+    selection = store.get_run(team_id, run_id, with_discovery=False).project_selection
+    if selection is None:
+        raise WizardProjectSelectionNotFoundError
+
+    return selection
+
+
+def answer_project_selection(team_id: int, run_id: UUID, project: str) -> WizardProjectSelectionDTO:
+    with database_transaction.atomic():
+        run = store.get_run_for_update(team_id, run_id)
+        if run.project_selection is None:
+            raise WizardProjectSelectionNotFoundError
+        # A finished run can no longer take an answer, whatever the selection's own clock says.
+        if run.status not in _ACTIVE_STATUSES:
+            raise WizardProjectSelectionNotPendingError
+        selection = project_selection.answer(run.project_selection, project, timezone.now())
+        store.set_run_project_selection(team_id, run_id, selection)
+
+    return selection
 
 
 def _compute_task_list_derived_fields(

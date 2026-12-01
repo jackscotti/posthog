@@ -16,6 +16,7 @@ from products.wizard.backend.facade.contracts import (
     ListWizardRunsInput,
     WizardDiscovery,
     WizardProgram,
+    WizardProjectSelectionDTO,
     WizardRunCreationResult,
     WizardRunDTO,
     WizardRunTaskDTO,
@@ -38,6 +39,7 @@ from products.wizard.backend.logic.runs.config import (
 )
 from products.wizard.backend.logic.runs.diagnostics import error_message
 from products.wizard.backend.logic.runs.mappers import record_to_run, workspace_to_record
+from products.wizard.backend.logic.runs.project_selection import selection_to_record
 from products.wizard.backend.logic.runs.pubsub import publish_run_update
 from products.wizard.backend.models import WizardRun
 
@@ -278,6 +280,15 @@ def set_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) ->
     run = _get_run_record(team_id, run_id)
     run.discovery = discovery_to_mapping(discovery)
     run.save(update_fields=["discovery", "updated_at"])
+    publish_run_update(team_id, run_id)
+
+    return record_to_run(run)
+
+
+def set_run_project_selection(team_id: int, run_id: UUID, selection: WizardProjectSelectionDTO) -> WizardRunDTO:
+    run = _get_run_record(team_id, run_id)
+    run.project_selection = selection_to_record(selection)
+    run.save(update_fields=["project_selection", "updated_at"])
     publish_run_update(team_id, run_id)
 
     return record_to_run(run)

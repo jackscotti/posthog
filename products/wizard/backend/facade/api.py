@@ -20,6 +20,7 @@ from posthog.paging import Page, PageRequest
 
 from products.wizard.backend import metrics
 from products.wizard.backend.facade.contracts import (
+    AskWizardProjectSelectionInput,
     CreatePullRequestArtifactInput,
     CreateWizardRunInput,
     ListWizardRunsInput,
@@ -31,6 +32,7 @@ from products.wizard.backend.facade.contracts import (
     WizardDiscovery,
     WizardInstallStatusDTO,
     WizardProgram,
+    WizardProjectSelectionDTO,
     WizardRunArtifactDTO,
     WizardRunCreationResult,
     WizardRunDTO,
@@ -195,6 +197,18 @@ def update_run_status(
 
 def update_run_discovery(team_id: int, run_id: UUID, discovery: WizardDiscovery) -> WizardRunDTO:
     return run_service.update_run_discovery(team_id, run_id, discovery)
+
+
+def ask_project_selection(params: AskWizardProjectSelectionInput) -> WizardProjectSelectionDTO:
+    return run_service.ask_project_selection(params)
+
+
+def get_project_selection(team_id: int, run_id: UUID) -> WizardProjectSelectionDTO:
+    return run_service.get_project_selection(team_id, run_id)
+
+
+def answer_project_selection(team_id: int, run_id: UUID, project: str) -> WizardProjectSelectionDTO:
+    return run_service.answer_project_selection(team_id, run_id, project)
 
 
 def update_run_task_list(

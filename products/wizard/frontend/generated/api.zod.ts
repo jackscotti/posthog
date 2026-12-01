@@ -585,6 +585,88 @@ export const WizardRunsDiscoveryUpdateBody = /* @__PURE__ */ zod.object({
 })
 
 /**
+ * Ask PostHog which project the run works in. The run then reads the answer from the same path until the selection is answered or expires.
+ */
+export const wizardRunsProjectSelectionUpdateBodyProgramIdMax = 50
+
+export const wizardRunsProjectSelectionUpdateBodyProgramIdRegExp = new RegExp('^[a-z0-9]+(?:-[a-z0-9]+)\*$')
+export const wizardRunsProjectSelectionUpdateBodyProjectsItemPathMax = 512
+
+export const wizardRunsProjectSelectionUpdateBodyProjectsItemFrameworkMax = 64
+
+export const wizardRunsProjectSelectionUpdateBodyProjectsItemFrameworkNameMax = 128
+
+export const wizardRunsProjectSelectionUpdateBodyProjectsItemExclusionReasonMax = 50
+
+export const wizardRunsProjectSelectionUpdateBodyProjectsItemExclusionReasonRegExp = new RegExp(
+    '^[a-z0-9]+(?:-[a-z0-9]+)\*$'
+)
+export const wizardRunsProjectSelectionUpdateBodyProjectsMax = 25
+
+export const wizardRunsProjectSelectionUpdateBodyDefaultProjectMax = 512
+
+export const WizardRunsProjectSelectionUpdateBody = /* @__PURE__ */ zod.object({
+    program_id: zod
+        .string()
+        .max(wizardRunsProjectSelectionUpdateBodyProgramIdMax)
+        .regex(wizardRunsProjectSelectionUpdateBodyProgramIdRegExp)
+        .describe('The program that asks for a project, such as `posthog-integration`.'),
+    projects: zod
+        .array(
+            zod.object({
+                path: zod
+                    .string()
+                    .max(wizardRunsProjectSelectionUpdateBodyProjectsItemPathMax)
+                    .describe('Path of the project from the workspace root. `.` is that root.'),
+                framework: zod
+                    .string()
+                    .max(wizardRunsProjectSelectionUpdateBodyProjectsItemFrameworkMax)
+                    .nullish()
+                    .describe(
+                        'The framework the setup agent detected in the project, such as `nextjs`. Null when it found none.'
+                    ),
+                framework_name: zod
+                    .string()
+                    .max(wizardRunsProjectSelectionUpdateBodyProjectsItemFrameworkNameMax)
+                    .nullish()
+                    .describe('Display name of the framework, such as `Next.js`.'),
+                eligible: zod.boolean().describe('Whether the program can run in this project.'),
+                exclusion_reason: zod
+                    .string()
+                    .max(wizardRunsProjectSelectionUpdateBodyProjectsItemExclusionReasonMax)
+                    .regex(wizardRunsProjectSelectionUpdateBodyProjectsItemExclusionReasonRegExp)
+                    .nullish()
+                    .describe(
+                        'Why the program cannot run in this project, such as `has-posthog` or `library`. Null for an eligible project.'
+                    ),
+                is_main_app: zod.boolean().describe("Whether a source named this project the repository's main app."),
+            })
+        )
+        .max(wizardRunsProjectSelectionUpdateBodyProjectsMax)
+        .describe('The projects the program was offered, eligible or not.'),
+    default_project: zod
+        .string()
+        .max(wizardRunsProjectSelectionUpdateBodyDefaultProjectMax)
+        .describe('Path of the project the run takes when nobody answers.'),
+    timeout_seconds: zod
+        .number()
+        .min(1)
+        .describe('How long the run waits for an answer, in seconds. The server caps it at 900.'),
+})
+
+/**
+ * Pick the project a waiting run works in.
+ */
+export const wizardRunsProjectSelectionAnswerCreateBodyProjectMax = 512
+
+export const WizardRunsProjectSelectionAnswerCreateBody = /* @__PURE__ */ zod.object({
+    project: zod
+        .string()
+        .max(wizardRunsProjectSelectionAnswerCreateBodyProjectMax)
+        .describe('Path of the project to run in. It must be an eligible project of the pending selection.'),
+})
+
+/**
  * API endpoints for managing Wizard run tasks. Access is scoped to the Wizard only.
  *
  * The Wizard should be the only client that can update the tasks of a run.

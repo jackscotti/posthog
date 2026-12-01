@@ -145,6 +145,8 @@ class WizardRun(UUIDModel, TeamScopedRootMixin, CreatedMetaFields, UpdatedMetaFi
 
     # What the wizard found in the workspace and the project it works in. Null until the wizard sends it.
     discovery = models.JSONField(null=True, blank=True)
+    # The project selection the run asked the app to answer. Null when the run asked nothing.
+    project_selection = models.JSONField(null=True, blank=True)
 
     # Why a completed run made no change. Null on every other run.
     outcome = models.CharField(

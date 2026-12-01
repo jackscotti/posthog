@@ -10,6 +10,13 @@ class WizardRunReadThrottle(UserRateThrottle):
         return settings.WIZARD_RUN_READ_THROTTLE_RATE
 
 
+class WizardRunProjectSelectionPollThrottle(UserRateThrottle):
+    scope = "wizard_run_project_selection_poll"
+
+    def get_rate(self) -> str:
+        return settings.WIZARD_RUN_PROJECT_SELECTION_POLL_THROTTLE_RATE
+
+
 class WizardRunCreateThrottle(UserRateThrottle):
     scope = "wizard_run_create"
 

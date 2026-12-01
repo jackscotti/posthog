@@ -523,6 +523,49 @@ export const WizardRunOutcomeEnumApi = {
     NothingToSetUp: 'nothing_to_set_up',
 } as const
 
+/**
+ * * `pending` - pending
+ * * `answered` - answered
+ * * `expired` - expired
+ */
+export type WizardProjectSelectionStatusEnumApi =
+    (typeof WizardProjectSelectionStatusEnumApi)[keyof typeof WizardProjectSelectionStatusEnumApi]
+
+export const WizardProjectSelectionStatusEnumApi = {
+    Pending: 'pending',
+    Answered: 'answered',
+    Expired: 'expired',
+} as const
+
+export interface WizardProjectSelectionApi {
+    /** `pending` while the run waits for an answer, `answered` once a project is picked, `expired` when the wait ended with no answer and the run took the default project.
+     *
+     * * `pending` - pending
+     * * `answered` - answered
+     * * `expired` - expired */
+    readonly status: WizardProjectSelectionStatusEnumApi
+    /** The program that asked for a project. */
+    readonly program_id: string
+    /** The projects the program was offered, eligible or not. */
+    readonly projects: readonly WizardProjectOptionApi[]
+    /** Path of the project the run takes when nobody answers. */
+    readonly default_project: string
+    /**
+     * Path of the project picked in PostHog, or null with no answer.
+     * @nullable
+     */
+    readonly selected_project: string | null
+    /** When the run asked for a project. */
+    readonly asked_at: string
+    /** When the run stops waiting for an answer. */
+    readonly expires_at: string
+    /**
+     * When a project was picked, or null with no answer.
+     * @nullable
+     */
+    readonly answered_at: string | null
+}
+
 export interface WizardRunApi {
     /** Unique ID of the Wizard run. */
     readonly id: string
@@ -601,6 +644,8 @@ export interface WizardRunApi {
      * @nullable
      */
     readonly outcome_reason: string | null
+    /** The project selection the run asked PostHog to answer, or null when it asked nothing. */
+    readonly project_selection: WizardProjectSelectionApi | null
 }
 
 export interface PaginatedWizardRunListApi {
@@ -712,6 +757,8 @@ export interface WizardRunDetailApi {
      * @nullable
      */
     readonly outcome_reason: string | null
+    /** The project selection the run asked PostHog to answer, or null when it asked nothing. */
+    readonly project_selection: WizardProjectSelectionApi | null
     /** The projects the setup agent found, their traits, and the project the run works in. Null until the setup agent reports them. */
     readonly discovery: WizardDiscoveryApi | null
 }
@@ -876,6 +923,38 @@ export interface PaginatedWizardRunArtifactListApi {
     /** @nullable */
     previous?: string | null
     results: WizardRunArtifactApi[]
+}
+
+export interface AskWizardProjectSelectionRequestApi {
+    /**
+     * The program that asks for a project, such as `posthog-integration`.
+     * @maxLength 50
+     * @pattern ^[a-z0-9]+(?:-[a-z0-9]+)*$
+     */
+    program_id: string
+    /**
+     * The projects the program was offered, eligible or not.
+     * @maxItems 25
+     */
+    projects: WizardProjectOptionApi[]
+    /**
+     * Path of the project the run takes when nobody answers.
+     * @maxLength 512
+     */
+    default_project: string
+    /**
+     * How long the run waits for an answer, in seconds. The server caps it at 900.
+     * @minimum 1
+     */
+    timeout_seconds: number
+}
+
+export interface AnswerWizardProjectSelectionRequestApi {
+    /**
+     * Path of the project to run in. It must be an eligible project of the pending selection.
+     * @maxLength 512
+     */
+    project: string
 }
 
 export interface WizardRunTaskApi {

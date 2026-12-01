@@ -22,7 +22,15 @@ from posthog.exceptions import Conflict
 from products.wizard.backend.facade import api as wizard_facade
 from products.wizard.backend.facade.contracts import ListWizardRunsInput, WizardRunDTO
 from products.wizard.backend.facade.enums import WizardRunEnvironment, WizardRunStatus
-from products.wizard.backend.facade.errors import IllegalStatusTransitionError, WizardRunNotFoundError
+from products.wizard.backend.facade.errors import (
+    IllegalStatusTransitionError,
+    WizardProjectNotEligibleError,
+    WizardProjectSelectionAlreadyAskedError,
+    WizardProjectSelectionNotFoundError,
+    WizardProjectSelectionNotPendingError,
+    WizardRunNotActiveError,
+    WizardRunNotFoundError,
+)
 from products.wizard.backend.presentation.discovery import WizardDiscoverySerializer, discovery_to_contract
 from products.wizard.backend.presentation.permissions import (
     WizardRunAuthenticationRequired,
@@ -35,7 +43,10 @@ from products.wizard.backend.presentation.runs.errors import (
 )
 from products.wizard.backend.presentation.runs.pagination import WizardRunPagination
 from products.wizard.backend.presentation.runs.serializers import (
+    AnswerWizardProjectSelectionRequestSerializer,
+    AskWizardProjectSelectionRequestSerializer,
     UpdateWizardRunTaskListSerializer,
+    WizardProjectSelectionSerializer,
     WizardRunCreateRequestSerializer,
     WizardRunDetailSerializer,
     WizardRunErrorSerializer,
@@ -46,7 +57,11 @@ from products.wizard.backend.presentation.runs.serializers import (
 from products.wizard.backend.presentation.runs.stream import wizard_run_event_stream
 from products.wizard.backend.presentation.security import refuse_blocked_gateway_identity
 from products.wizard.backend.presentation.sessions.views import EventStreamRenderer, _wizard_sync_killswitch_enabled
-from products.wizard.backend.presentation.throttles import WizardRunCreateThrottle, WizardRunReadThrottle
+from products.wizard.backend.presentation.throttles import (
+    WizardRunCreateThrottle,
+    WizardRunProjectSelectionPollThrottle,
+    WizardRunReadThrottle,
+)
 
 
 class WizardRunViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
@@ -300,20 +315,24 @@ class WizardRunTasksViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
 
 class WizardRunDiscoveryViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet):
     """
-    API endpoint for what a Wizard run found in its workspace and the project it works in.
+    API endpoints for what a Wizard run found in its workspace and for the project it works in.
 
-    Only the Wizard reports the discovery data of its own run.
+    The Wizard reports the discovery data and asks for a project. A person answers in PostHog.
     """
 
     permission_classes = [WizardRunDiscoveryAuthenticationRequired]
     scope_object = "wizard_run"
-    scope_object_write_actions = ["discovery"]
-    http_method_names = ["put", "head", "options"]
+    scope_object_read_actions = ["get_project_selection"]
+    scope_object_write_actions = ["discovery", "project_selection", "answer_project_selection"]
+    http_method_names = ["get", "put", "post", "head", "options"]
     pagination_class = None
     lookup_field = "run_id"
     lookup_value_regex = "[0-9a-fA-F-]{36}"
 
     def get_throttles(self) -> list:
+        # The wizard polls its selection, so that read must not spend the limit the app's own polling uses.
+        if self.action == "get_project_selection":
+            return [WizardRunProjectSelectionPollThrottle()]
         return [WizardRunReadThrottle()]
 
     # PUT /projects/:projectId/wizard/runs/:runId/discovery
@@ -337,6 +356,88 @@ class WizardRunDiscoveryViewSet(TeamAndOrgViewSetMixin, viewsets.GenericViewSet)
         serializer.is_valid(raise_exception=True)
         wizard_facade.update_run_discovery(self.team_id, run.id, discovery_to_contract(serializer.validated_data))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # PUT /projects/:projectId/wizard/runs/:runId/project_selection
+    @extend_schema(
+        request=AskWizardProjectSelectionRequestSerializer,
+        responses={
+            200: WizardProjectSelectionSerializer,
+            400: OpenApiResponse(response=WizardRunErrorSerializer),
+            403: OpenApiResponse(response=WizardRunErrorSerializer),
+            404: OpenApiResponse(response=WizardRunErrorSerializer),
+            409: OpenApiResponse(response=WizardRunErrorSerializer),
+        },
+        description=(
+            "Ask PostHog which project the run works in. The run then reads the answer from the same path "
+            "until the selection is answered or expires."
+        ),
+    )
+    @action(detail=True, methods=["put"], url_path="project_selection")
+    def project_selection(self, request: Request, *args: object, **kwargs: object) -> Response:
+        run = self._get_agent_run()
+        serializer = AskWizardProjectSelectionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            selection = wizard_facade.ask_project_selection(serializer.to_contract(team_id=self.team_id, run_id=run.id))
+        except WizardRunNotActiveError:
+            raise Conflict("This Wizard run has finished, so it cannot ask for a project.", code="run_not_active")
+        except WizardProjectSelectionAlreadyAskedError:
+            raise Conflict("This Wizard run already asked for a project.", code="selection_already_asked")
+        return Response(WizardProjectSelectionSerializer(selection).data)
+
+    # GET /projects/:projectId/wizard/runs/:runId/project_selection
+    @extend_schema(
+        responses={
+            200: WizardProjectSelectionSerializer,
+            404: OpenApiResponse(response=WizardRunErrorSerializer),
+        },
+        description="Read the project selection a run asked PostHog to answer.",
+    )
+    @project_selection.mapping.get
+    def get_project_selection(self, request: Request, *args: object, **kwargs: object) -> Response:
+        try:
+            selection = wizard_facade.get_project_selection(self.team_id, UUID(cast(str, self.kwargs["run_id"])))
+        except WizardRunNotFoundError:
+            raise NotFound("No Wizard run was found for this project.")
+        except WizardProjectSelectionNotFoundError:
+            raise NotFound("This Wizard run has not asked for a project.")
+        return Response(WizardProjectSelectionSerializer(selection).data)
+
+    # POST /projects/:projectId/wizard/runs/:runId/project_selection/answer
+    @extend_schema(
+        request=AnswerWizardProjectSelectionRequestSerializer,
+        responses={
+            200: WizardProjectSelectionSerializer,
+            400: OpenApiResponse(response=WizardRunErrorSerializer),
+            403: OpenApiResponse(response=WizardRunErrorSerializer),
+            404: OpenApiResponse(response=WizardRunErrorSerializer),
+            409: OpenApiResponse(response=WizardRunErrorSerializer),
+        },
+        description="Pick the project a waiting run works in.",
+    )
+    @action(detail=True, methods=["post"], url_path="project_selection/answer")
+    def answer_project_selection(self, request: Request, *args: object, **kwargs: object) -> Response:
+        if not isinstance(request.successful_authenticator, SessionAuthentication):
+            raise PermissionDenied("Sign in to PostHog to pick the project for this Wizard run.")
+        run = self._get_run()
+        if run.created_by_id != request.user.id:
+            raise PermissionDenied("Only the user who started this Wizard run can pick its project.")
+        serializer = AnswerWizardProjectSelectionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            selection = wizard_facade.answer_project_selection(
+                self.team_id, run.id, cast(str, serializer.validated_data["project"])
+            )
+        except WizardProjectSelectionNotFoundError:
+            raise NotFound("This Wizard run has not asked for a project.")
+        except WizardProjectSelectionNotPendingError:
+            raise Conflict(
+                "This Wizard run is no longer waiting for a project.",
+                code="selection_not_pending",
+            )
+        except WizardProjectNotEligibleError:
+            raise ValidationError({"project": "Pick one of the eligible projects of this selection."})
+        return Response(WizardProjectSelectionSerializer(selection).data)
 
     def _get_run(self) -> WizardRunDTO:
         try:

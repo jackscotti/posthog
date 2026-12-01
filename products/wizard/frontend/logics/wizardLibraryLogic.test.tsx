@@ -73,6 +73,7 @@ function makeRun(overrides: Partial<WizardRunApi> = {}): WizardRunApi {
         deadline_at: null,
         outcome: null,
         outcome_reason: null,
+        project_selection: null,
         ...overrides,
     }
 }

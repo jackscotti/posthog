@@ -67,3 +67,23 @@ class WizardRunHourlyLimitError(Exception):
 
 class WizardRunDailyLimitError(Exception):
     pass
+
+
+class WizardRunNotActiveError(Exception):
+    pass
+
+
+class WizardProjectSelectionNotFoundError(Exception):
+    pass
+
+
+class WizardProjectSelectionNotPendingError(Exception):
+    pass
+
+
+class WizardProjectSelectionAlreadyAskedError(Exception):
+    pass
+
+
+class WizardProjectNotEligibleError(Exception):
+    pass

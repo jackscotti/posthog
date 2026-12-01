@@ -2,6 +2,7 @@ import { elapsedSecondsFrom } from 'lib/utils/datetime'
 
 import { WizardRunApi, WizardRunStageEnumApi } from '../generated/api.schemas'
 import type { WizardRunTaskApi } from '../generated/api.schemas'
+import { wizardRunPendingProjectSelection } from './wizardProjectSelection'
 import { wizardRunErrorDetails } from './wizardRunErrorCatalog'
 import { wizardRunOutcomeDetails } from './wizardRunOutcomeCatalog'
 
@@ -191,6 +192,9 @@ export function wizardRunCurrentState(run: WizardRunApi): string {
     if (run.status === 'completed') {
         return wizardRunOutcomeDetails(run)?.title ?? 'Completed successfully'
     }
+    if (wizardRunPendingProjectSelection(run)) {
+        return 'Waiting for a project to be chosen'
+    }
     if (run.status === 'failed') {
         return wizardRunErrorDetails(run.error_code, run.error_message).title
     }
@@ -238,6 +242,9 @@ export function selectWizardInstallRun(
 }
 
 export function wizardRunActivityLabel(run: WizardRunApi, tasks: readonly WizardRunTaskApi[]): string {
+    if (wizardRunPendingProjectSelection(run)) {
+        return wizardRunCurrentState(run)
+    }
     if (run.status === 'running' && wizardRunProgressStep(run) === WizardRunProgressStep.ExecutingWizard) {
         return tasks.find((task) => task.status === 'running')?.name ?? wizardRunCurrentState(run)
     }
