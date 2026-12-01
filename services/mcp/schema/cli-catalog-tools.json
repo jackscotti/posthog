@@ -44241,6 +44241,10 @@
                 {
                     "param": "idempotency_key",
                     "key": "idempotency_key"
+                },
+                {
+                    "param": "publication_context",
+                    "key": "publication_context"
                 }
             ],
             "injectBody": {},
@@ -47188,6 +47192,10 @@
                 {
                     "param": "idempotency_key",
                     "key": "idempotency_key"
+                },
+                {
+                    "param": "publication_context",
+                    "key": "publication_context"
                 }
             ],
             "injectBody": {},

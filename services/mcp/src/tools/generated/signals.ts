@@ -2336,6 +2336,9 @@ const scoutEmitReport = (): ToolBase<ReturnType<typeof ScoutEmitReportSchema>, S
         if (params.idempotency_key !== undefined) {
             body['idempotency_key'] = params.idempotency_key
         }
+        if (params.publication_context !== undefined) {
+            body['publication_context'] = params.publication_context
+        }
         const result = await context.api.request<Schemas.EmitReportResponse>({
             method: 'POST',
             path: `/api/projects/${encodeURIComponent(String(projectId))}/signals/scout/runs/${encodeURIComponent(String(params.run_id))}/emit-report/`,
@@ -4065,6 +4068,9 @@ const signalsScoutEmitReport = (): ToolBase<
         }
         if (params.idempotency_key !== undefined) {
             body['idempotency_key'] = params.idempotency_key
+        }
+        if (params.publication_context !== undefined) {
+            body['publication_context'] = params.publication_context
         }
         const result = await context.api.request<Schemas.EmitReportResponse>({
             method: 'POST',
