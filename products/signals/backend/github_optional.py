@@ -11,7 +11,7 @@ from posthog.egress.github.transport import GitHubRateLimitError
 from posthog.egress.limiter.policies import Priority
 from posthog.egress.transport.transport import EgressBudgetExhausted
 from posthog.integrations import IntegrationManager
-from posthog.models.github_integration_base import _is_safe_github_repo_path
+from posthog.models.github_integration_base import GITHUB_REPOSITORY_CACHE_TTL_SECONDS, _is_safe_github_repo_path
 from posthog.models.integration import GitHubIntegration, GitHubIntegrationError
 from posthog.models.team.team import Team
 from posthog.ph_client import feature_enabled_or_false
@@ -43,6 +43,16 @@ class ResearchAccessPolicy:
         for integration in IntegrationManager.github.oauth.list(team_id):
             try:
                 github = GitHubIntegration(integration, source="signals_github_optional", priority=priority)
+                if github.installation_unavailable():
+                    continue
+                repositories = github.sync_repository_cache(
+                    min_refresh_interval_seconds=GITHUB_REPOSITORY_CACHE_TTL_SECONDS
+                )
+                if not any(
+                    row.get("full_name", "").casefold() == repository.casefold() and not row.get("archived")
+                    for row in repositories
+                ):
+                    continue
                 if github.installation_can_access_repository(repository, raise_on_transient=True):
                     return integration.id
             except GitHubIntegrationError as error:

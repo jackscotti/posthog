@@ -9085,6 +9085,7 @@ def create_task(
 
     if signal_report is not None and signal_report_task_relationship in (None, "implementation"):
         from products.signals.backend.facade.github_optional import (  # noqa: PLC0415 - keeps the signals model graph out of tasks facade initialization
+            github_optional_pilot_enabled,
             pilot_repository_integration_id,
         )
 
@@ -9098,7 +9099,7 @@ def create_task(
         )
         if repository_integration is not None:
             validated_data["github_integration"] = repository_integration
-        else:
+        elif github_optional_pilot_enabled(team_id):
             raise ValidationError(
                 {
                     "repository": "Connect or repair GitHub access to the selected repository before creating a pull request."

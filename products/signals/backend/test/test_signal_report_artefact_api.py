@@ -2615,6 +2615,10 @@ class TestSignalReportArtefactAttribution(APIBaseTest):
                 "products.signals.backend.auto_start.database_sync_to_async",
                 side_effect=lambda f, **kw: sync_to_async(f, thread_sensitive=True),
             ),
+            patch(
+                "products.signals.backend.github_optional.GitHubIntegration.installation_can_access_repository",
+                return_value=True,
+            ),
             patch.object(tasks_facade, "create_and_run_task", side_effect=create_task),
             self.captureOnCommitCallbacks(execute=not scenario.endswith("deferred")),
         ):
