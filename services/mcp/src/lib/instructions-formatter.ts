@@ -1,3 +1,6 @@
+import INBOX_NUDGE_COMPACT from '@shared/signals/inbox-nudge-compact.md'
+import INBOX_NUDGE from '@shared/signals/inbox-nudge.md'
+
 import { MCP_CLAUDE_TOOL_DOMAINS_CHAR_BUDGET, MCP_INSTRUCTIONS_CHAR_BUDGET } from '@/lib/constants'
 import {
     buildAvailableToolsBlock,
@@ -36,8 +39,6 @@ import EXEC_TOOL_BLURB_COMPACT from '@/templates/sections/exec-tool-blurb-compac
 import EXEC_TOOL_BLURB from '@/templates/sections/exec-tool-blurb.md'
 import EXPLAIN_CHART from '@/templates/sections/explain-chart.md'
 import INBOX_FIRST from '@/templates/sections/inbox-first.md'
-import INBOX_NUDGE_COMPACT from '@/templates/sections/inbox-nudge-compact.md'
-import INBOX_NUDGE from '@/templates/sections/inbox-nudge.md'
 import METRIC_DISCOVERY_COMPACT from '@/templates/sections/metric-discovery-compact.md'
 import METRIC_DISCOVERY_EMPTY_LEARN from '@/templates/sections/metric-discovery-empty-learn.md'
 import METRIC_DISCOVERY_EMPTY from '@/templates/sections/metric-discovery-empty.md'

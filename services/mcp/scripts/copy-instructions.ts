@@ -21,6 +21,15 @@ export const PROMPTS = [
         src: 'products/ai_observability/backend/prompts/parser_recipe_examples.yaml',
         dest: 'shared/parser_recipe_examples.yaml',
     },
+    {
+        // The Self-driving inbox line that the server instructions and the exec command reference show.
+        src: 'products/signals/mcp/instructions/inbox-nudge.md',
+        dest: 'shared/signals/inbox-nudge.md',
+    },
+    {
+        src: 'products/signals/mcp/instructions/inbox-nudge-compact.md',
+        dest: 'shared/signals/inbox-nudge-compact.md',
+    },
 ]
 
 export function copyInstructions(): void {
