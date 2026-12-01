@@ -43,7 +43,7 @@ from posthog.hogql.database.schema.flag_evaluations import FLAG_EVALUATIONS_COMP
 from posthog.hogql.errors import TableAccessDeniedError
 from posthog.hogql.printer import prepare_ast_for_printing
 from posthog.hogql.property import PERSON_METADATA_FIELDS, property_to_expr
-from posthog.hogql.restricted_properties import PERSON_PROPERTY_CONTAINERS
+from posthog.hogql.restricted_properties import PERSON_PROPERTY_CONTAINERS, restricted_feature_flag_names
 from posthog.hogql.visitor import TraversingVisitor
 
 from posthog.api.fields import LengthFirstListField
@@ -1344,6 +1344,10 @@ def _restricted_event_property_names(restricted: RestrictedPropertyNames) -> set
     # A $groupidentify event's $group_set holds group properties. The key does not name the group type.
     # A restriction on any group type therefore counts.
     names |= {f"$group_set.{name}" for name in restricted.group_property_names(None)}
+    # An event's $feature_flags map holds the value of each $feature/<key> property under <key>.
+    # $active_feature_flags lists the keys of the flags that are on.
+    if flags := restricted_feature_flag_names(restricted.event):
+        names |= {f"$feature_flags.{flag}" for flag in flags} | {"$active_feature_flags"}
     # Native event JSON stores the raw text of properties it could not parse under this key.
     if restricted.event or restricted.person:
         names.add(UNPARSEABLE_PROPERTIES_KEY)
@@ -2366,8 +2370,9 @@ class CohortSerializer(SearchMatchTypeSerializerMixin, serializers.ModelSerializ
         add one.
         """
         instance = cast(Optional[Cohort], self.instance)
-        # A delete that sends new criteria still writes them. A later restore calculates them.
+        # Flipping a static cohort to dynamic activates its preserved definition.
         reactivating_static = self._reactivates_static_cohort(attrs)
+        # A delete that sends new criteria still writes them. A later restore calculates them.
         if not (reactivating_static or "filters" in attrs or "groups" in attrs):
             return
         # Static criteria run once, when the cohort is created. The editor resends them on every save.

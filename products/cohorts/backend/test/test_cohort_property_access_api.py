@@ -171,6 +171,38 @@ class TestCohortPropertyAccessControl(APIBaseTest):
                 {},
                 400,
             ),
+            (
+                "feature_flags_map",
+                ("$feature/secret-flag", PropertyDefinition.Type.EVENT),
+                _behavioral([{"key": "$feature_flags", "type": "event", "value": "secret", "operator": "icontains"}]),
+                {},
+                400,
+            ),
+            (
+                "feature_flags_map_entry",
+                ("$feature/secret-flag", PropertyDefinition.Type.EVENT),
+                _behavioral(
+                    [{"key": "$feature_flags.secret-flag", "type": "event", "value": "test", "operator": "exact"}]
+                ),
+                {},
+                400,
+            ),
+            (
+                "active_feature_flags",
+                ("$feature/secret-flag", PropertyDefinition.Type.EVENT),
+                _behavioral(
+                    [{"key": "$active_feature_flags", "type": "event", "value": "secret", "operator": "icontains"}]
+                ),
+                {},
+                400,
+            ),
+            (
+                "readable_event_property_in_behavioral_filter",
+                ("$ip", PropertyDefinition.Type.EVENT),
+                _behavioral([{"key": "$browser", "type": "event", "value": "Chrome", "operator": "exact"}]),
+                {},
+                201,
+            ),
             ("static_cohort", ("salary", PropertyDefinition.Type.PERSON), SALARY, {"is_static": True}, 400),
         ]
     )
@@ -273,35 +305,54 @@ class TestCohortPropertyAccessControl(APIBaseTest):
 
     @parameterized.expand(
         [
-            ("person_property", {"event": "$pageview", "properties": [SALARY]}, "salary", False),
+            ("person_property", {"event": "$pageview", "properties": [SALARY]}, "salary", "main_step"),
             (
                 "hogql_property",
                 {"event": "$pageview", "properties": [{"key": "1 = 1", "type": "hogql"}]},
                 "SQL expression",
-                False,
+                "main_step",
             ),
-            ("url", {"event": "$pageview", "url": "/billing"}, "$current_url", False),
+            ("url", {"event": "$pageview", "url": "/billing"}, "$current_url", "main_step"),
             (
                 "session_property",
                 {"event": "$pageview", "properties": [{"key": "$entry_current_url", "type": "session", "value": "x"}]},
                 "SQL expression",
-                False,
+                "main_step",
             ),
-            ("person_property_in_included_cohort", {"event": "$pageview", "properties": [SALARY]}, "salary", True),
+            (
+                "person_property_in_included_cohort",
+                {"event": "$pageview", "properties": [SALARY]},
+                "salary",
+                "included_cohort",
+            ),
+            ("person_property_in_sequence_step", {"event": "$pageview", "properties": [SALARY]}, "salary", "sequence"),
+            ("readable_steps", {"event": "$pageview", "properties": [PLAN]}, None, "main_step"),
         ]
     )
-    def test_behavioral_criterion_on_an_action_with_unreadable_steps(self, _name, step, in_detail, nested):
+    def test_behavioral_criterion_on_an_action_with_unreadable_steps(self, _name, step, in_detail, placement):
         self._restrict("salary", PropertyDefinition.Type.PERSON)
         self._restrict("$current_url", PropertyDefinition.Type.EVENT)
         action = create_action(team_id=self.team.pk, name="earner visits", steps_json=[step])
         on_action = _on_action(action.id)
         criterion = on_action
-        if nested:
+        if placement == "included_cohort":
             criterion = _includes(Cohort.objects.create(team=self.team, name="visitors", filters=_filters(on_action)))
+        elif placement == "sequence":
+            criterion = {
+                **_behavioral([]),
+                "value": "performed_event_sequence",
+                "seq_event": action.id,
+                "seq_event_type": "actions",
+                "seq_time_value": 1,
+                "seq_time_interval": "day",
+            }
 
         response = self._create(_filters(criterion))
 
-        self._assert_refused(response, "'earner visits'", in_detail)
+        if in_detail is None:
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.json())
+        else:
+            self._assert_refused(response, "'earner visits'", in_detail)
 
     def test_behavioral_criterion_on_an_action_whose_step_filters_on_an_unreadable_cohort(self):
         self._restrict("salary", PropertyDefinition.Type.PERSON)
