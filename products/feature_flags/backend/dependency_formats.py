@@ -17,7 +17,7 @@ class DependencyConfigFormatError(ConfigFormatError):
         self.flag_id = flag_id
 
 
-def dependency_ids(filters: Mapping[str, JsonValue]) -> Iterator[int]:
+def dependency_references(filters: Mapping[str, JsonValue]) -> Iterator[JsonValue]:
     # Unlike facade.references.flag_dependency_properties, this walk skips malformed
     # stored groups and properties so format checks do not change their validation policy.
     groups = filters.get("groups")
@@ -31,9 +31,14 @@ def dependency_ids(filters: Mapping[str, JsonValue]) -> Iterator[int]:
             continue
         for prop in properties:
             if isinstance(prop, dict) and prop.get("type") == "flag":
-                flag_id = safe_int(prop.get("key"))
-                if flag_id is not None:
-                    yield flag_id
+                yield prop.get("key")
+
+
+def dependency_ids(filters: Mapping[str, JsonValue]) -> Iterator[int]:
+    for reference in dependency_references(filters):
+        flag_id = safe_int(reference)
+        if flag_id is not None:
+            yield flag_id
 
 
 def validate_dependency_formats(filters: Mapping[str, JsonValue], *, project_id: int) -> None:

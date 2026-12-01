@@ -146,6 +146,7 @@ from products.feature_flags.backend.api.remote_config_shadow import shadow_compa
 from products.feature_flags.backend.dependency_formats import (
     DependencyConfigFormatError,
     dependency_ids as flag_dependency_ids,
+    dependency_references as flag_dependency_references,
     validate_dependency_formats,
 )
 from products.feature_flags.backend.encrypted_flag_payloads import (
@@ -2968,11 +2969,7 @@ class FeatureFlagSerializer(
                 project_flags.filter(id__in=dependency_ids).exclude(key__in=checked_keys).values_list("key", flat=True)
             )
 
-        stored_references = {
-            str(prop.get("key"))
-            for prop in self._get_properties_from_filters(stored_filters, PropertyFilterType.FLAG)
-            if prop.get("key")
-        }
+        stored_references = {str(reference) for reference in flag_dependency_references(stored_filters) if reference}
         flag_dependencies = self._extract_flag_dependencies(
             filters, added_ids=added_ids, stored_references=stored_references
         )
@@ -3001,7 +2998,14 @@ class FeatureFlagSerializer(
             except FeatureFlag.DoesNotExist:
                 return  # Non-existent flags have no dependencies
             flag_filters = flag.filters or {}
-            checked_deps = self._extract_flag_dependencies(flag_filters) if checked else set()
+            checked_deps = (
+                self._extract_flag_dependencies(
+                    flag_filters,
+                    stored_references={str(ref) for ref in flag_dependency_references(flag_filters) if ref},
+                )
+                if checked
+                else set()
+            )
             for dep_key in checked_deps:
                 has_cycle(dep_key, [*path, flag_key], checked=True)
             for dep_key in unchecked_dependency_keys(flag_filters, checked_deps):

@@ -533,3 +533,27 @@ class TestFeatureFlagDependencyRuntime(APIBaseTest):
 
         assert not serializer.is_valid()
         assert "client-side only" in str(serializer.errors)
+
+    @parameterized.expand(
+        [
+            ("null_groups", {"groups": None}),
+            ("null_properties", {"groups": [{"properties": None, "rollout_percentage": 100}]}),
+        ]
+    )
+    def test_replacing_malformed_stored_filters_saves(self, _name: str, stored_filters: dict) -> None:
+        flag = self._flag("flag", "all", filters=stored_filters)
+
+        response = self._patch(flag, {"filters": {"groups": [{"properties": [], "rollout_percentage": 100}]}})
+
+        assert response.status_code == status.HTTP_200_OK, response.json()
+
+    def test_an_unchanged_non_canonical_reference_in_a_dependency_does_not_block_an_edit(self) -> None:
+        c = self._flag("c", "all")
+        legacy = _depends_on(c.id)
+        legacy["groups"][0]["properties"][0]["key"] = f"+{c.id}"
+        b = self._flag("b", "all", filters=legacy)
+        a = self._flag("a", "all", filters=_depends_on(b.id))
+
+        response = self._patch(a, {"filters": _depends_on(b.id, rollout_percentage=50)})
+
+        assert response.status_code == status.HTTP_200_OK, response.json()
