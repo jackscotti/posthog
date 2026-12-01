@@ -4,6 +4,7 @@ from posthog.test.base import APIBaseTest
 
 from parameterized import parameterized
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 
 from products.feature_flags.backend.models.feature_flag import FeatureFlag
 
@@ -402,3 +403,98 @@ class TestFeatureFlagDependencyRuntime(APIBaseTest):
         flag.refresh_from_db()
         assert flag.evaluation_runtime == "client"
         assert flag.filters == stale_flag["filters"]
+
+    @parameterized.expand([("plus_sign", "+{id}"), ("zero_padded", "0{id}")])
+    def test_stored_non_canonical_reference_does_not_block_a_filter_edit(self, _name: str, template: str) -> None:
+        target = self._flag("target", "all")
+
+        def depends_on_key(rollout_percentage: int) -> dict:
+            filters = _depends_on(target.id, rollout_percentage=rollout_percentage)
+            filters["groups"][0]["properties"][0]["key"] = template.format(id=target.id)
+            return filters
+
+        dependent = self._flag("dependent", "all", filters=depends_on_key(100))
+
+        response = self._patch(dependent, {"filters": depends_on_key(50)})
+
+        assert response.status_code == status.HTTP_200_OK, response.json()
+
+    def test_stale_description_edit_that_echoes_an_old_runtime_still_saves(self) -> None:
+        flag = self._flag("flag", "client")
+        stale_flag = {"evaluation_runtime": "client", "name": flag.name}
+        flag.evaluation_runtime = "server"
+        flag.version = 2
+        flag.save()
+        self._flag("server_dependent", "server", filters=_depends_on(flag.id))
+
+        response = self._patch(
+            flag,
+            {"version": 1, "evaluation_runtime": "client", "name": "new", "original_flag": stale_flag},
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        flag.refresh_from_db()
+        assert flag.evaluation_runtime == "server"
+        assert flag.name == "new"
+
+    def test_stale_write_checks_dependencies_against_the_row_it_saves(self) -> None:
+        from types import SimpleNamespace
+
+        from products.feature_flags.backend.api.feature_flag import FeatureFlagSerializer
+
+        dependency = self._flag("dependency", "client")
+        flag = self._flag("flag", "client")
+        loaded_before_the_other_write = FeatureFlag.objects.get(pk=flag.pk)
+        FeatureFlag.objects.filter(pk=flag.pk).update(evaluation_runtime="server", version=2)
+        body = {
+            "version": 1,
+            "filters": _depends_on(dependency.id),
+            "original_flag": {"filters": loaded_before_the_other_write.filters},
+        }
+        request = SimpleNamespace(user=self.user, data=body, method="PATCH", META={})
+        serializer = FeatureFlagSerializer(
+            instance=loaded_before_the_other_write,
+            data=body,
+            partial=True,
+            context={
+                "request": request,
+                "team": self.team,
+                "team_id": self.team.id,
+                "project_id": self.team.project_id,
+                "get_team": lambda: self.team,
+            },
+        )
+        assert serializer.is_valid(), serializer.errors
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        flag.refresh_from_db()
+        assert flag.filters != _depends_on(dependency.id)
+
+    def test_batch_dependents_match_every_zero_padded_reference(self) -> None:
+        from products.feature_flags.backend.api.feature_flag import find_dependent_flags_batch
+
+        first, second, unreferenced = (
+            self._flag("first", "all"),
+            self._flag("second", "all"),
+            self._flag("third", "all"),
+        )
+
+        def depends_on_key(key: str) -> dict:
+            return {
+                "groups": [{"properties": [{"key": key, "type": "flag", "value": "true"}], "rollout_percentage": 100}]
+            }
+
+        padded = self._flag("padded", "all", filters=depends_on_key(f"00{first.id}"))
+        plain = self._flag("plain", "all", filters=depends_on_key(str(second.id)))
+        self._flag("signed", "all", filters=depends_on_key(f"+{first.id}"))
+        self._flag("prefix", "all", filters=depends_on_key(f"{unreferenced.id}0"))
+
+        result = find_dependent_flags_batch([first, second, unreferenced])
+
+        assert {fid: [f.id for f in flags] for fid, flags in result.items()} == {
+            first.id: [padded.id],
+            second.id: [plain.id],
+            unreferenced.id: [],
+        }

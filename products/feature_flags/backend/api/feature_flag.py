@@ -631,9 +631,9 @@ def _is_canonical_flag_reference(flag_reference: object) -> bool:
     return isinstance(flag_reference, str) and re.fullmatch(r"[0-9]+", flag_reference) is not None
 
 
-def _flag_id_key_pattern(flag_id: int) -> str:
-    # validation reads a flag reference as an integer, so "007" and "7" name the same flag
-    return f"^0*{flag_id}$"
+# Validation reads a flag reference as an integer, so "007" and "7" name the same flag. Trimming the zeros
+# once per reference lets one array comparison cover every flag id.
+_FLAG_KEY_IS_ONE_OF = "ltrim(prop->>'key', '0') = ANY(%s)"
 
 
 def find_dependent_flags(flag_to_check: FeatureFlag) -> list[FeatureFlag]:
@@ -649,11 +649,11 @@ def find_dependent_flags(flag_to_check: FeatureFlag) -> list[FeatureFlag]:
                         SELECT 1 FROM jsonb_array_elements({jsonb_array_or_empty("filters->'groups'")}) AS grp
                         CROSS JOIN jsonb_array_elements({_GROUP_PROPERTIES}) AS prop
                         WHERE prop->>'type' = 'flag'
-                        AND prop->>'key' ~ %s
+                        AND {_FLAG_KEY_IS_ONE_OF}
                     )
                     """
             ],
-            params=[_flag_id_key_pattern(flag_to_check.id)],
+            params=[[str(flag_to_check.id)]],
         )
         .order_by("key")
     )
@@ -726,10 +726,6 @@ def find_dependent_flags_batch(
     team = flags_to_check[0].team
     flag_ids = [f.id for f in flags_to_check]
 
-    # Build OR conditions for each flag ID we're checking
-    # We need to find any flag that depends on ANY of these flags
-    or_conditions = " OR ".join(["prop->>'key' ~ %s" for _ in flag_ids])
-
     dependent_flags = list(
         # nosemgrep: python.django.security.audit.query-set-extra.avoid-query-set-extra (parameterized via params)
         FeatureFlag.objects.filter(team=team, active=True)
@@ -741,11 +737,11 @@ def find_dependent_flags_batch(
                         SELECT 1 FROM jsonb_array_elements({jsonb_array_or_empty("filters->'groups'")}) AS grp
                         CROSS JOIN jsonb_array_elements({_GROUP_PROPERTIES}) AS prop
                         WHERE prop->>'type' = 'flag'
-                        AND ({or_conditions})
+                        AND {_FLAG_KEY_IS_ONE_OF}
                     )
                     """
             ],
-            params=[_flag_id_key_pattern(fid) for fid in flag_ids],
+            params=[[str(fid) for fid in flag_ids]],
         )
         .order_by("key")
     )
@@ -1843,13 +1839,16 @@ class FeatureFlagSerializer(
         # Fallback to database query if annotation is not available
         return teams_gating_replay_on_flag(feature_flag, key=feature_flag.key).exists()
 
-    def _reactivates_flag(self, attrs: Mapping[str, JsonValue]) -> bool:
-        assert self.instance is not None
-        enabling = attrs.get("active") is True and not self.instance.active
+    def _is_stale_version_write(self) -> bool:
+        version = self.initial_data.get("version", -1)
+        return self.instance is not None and version != -1 and version != (self.instance.version or 0)
+
+    def _reactivates_flag(self, attrs: Mapping[str, JsonValue], instance: FeatureFlag) -> bool:
+        enabling = attrs.get("active") is True and not instance.active
         # The cohort delete guard skips deleted and archived flags. Once a flag is neither, a writer
         # that skips this serializer can enable it. Survey resume is one such writer.
-        returning = (self.instance.deleted or self.instance.archived) and not (
-            attrs.get("deleted", self.instance.deleted) or attrs.get("archived", self.instance.archived)
+        returning = (instance.deleted or instance.archived) and not (
+            attrs.get("deleted", instance.deleted) or attrs.get("archived", instance.archived)
         )
         return bool(enabling or returning)
 
@@ -1866,7 +1865,7 @@ class FeatureFlagSerializer(
         if self.instance is None or self.initial_data.get("filters") or self._v2_write:
             return
 
-        if not self._reactivates_flag(attrs):
+        if not self._reactivates_flag(attrs, self.instance):
             return
 
         try:
@@ -1903,7 +1902,9 @@ class FeatureFlagSerializer(
         self._validate_encrypted_payloads_require_remote_config(attrs)
         self._validate_archived_flags_are_disabled(attrs)
         self._validate_reactivated_references(attrs)
-        self._validate_dependency_runtimes(attrs)
+        # A stale write is checked in update(), after its unchanged stale fields are dropped.
+        if not self._is_stale_version_write():
+            self._validate_dependency_runtimes(attrs)
         self._validate_flag_limits()
 
         # Materialize the remote-config 100% rollout default here, before the approval gate runs in
@@ -1937,19 +1938,20 @@ class FeatureFlagSerializer(
 
         return attrs
 
-    def _validate_dependency_runtimes(self, attrs: dict) -> None:
+    def _validate_dependency_runtimes(self, attrs: dict, instance: Optional[FeatureFlag] = None) -> None:
         # The check reads only the dependencies this write adds, or all of them when the write changes the runtime
         # or turns the flag on. An edit to a flag that already holds a mismatched dependency therefore still saves,
         # and so does turning it off.
         if self._v2_write:
             return
-        stored_runtime = self.instance.evaluation_runtime if self.instance is not None else None
+        instance = instance or self.instance
+        stored_runtime = instance.evaluation_runtime if instance is not None else None
         runtime = attrs.get("evaluation_runtime", stored_runtime)
-        runtime_changed = self.instance is not None and _runtime(runtime) != _runtime(stored_runtime)
+        runtime_changed = instance is not None and _runtime(runtime) != _runtime(stored_runtime)
 
-        if self.instance is not None and runtime_changed:
+        if instance is not None and runtime_changed:
             # A dependent the caller cannot read is ignored, so the write reveals neither its runtime nor its existence.
-            dependents = find_dependent_flags(self.instance)
+            dependents = find_dependent_flags(instance)
             readable_ids = set(
                 self._readable_flags(
                     FeatureFlag.objects.filter(
@@ -1975,13 +1977,13 @@ class FeatureFlagSerializer(
                     }
                 )
 
-        stored_filters = (self.instance.filters if self.instance is not None else None) or {}
+        stored_filters = (instance.filters if instance is not None else None) or {}
         stored_dependency_ids = set(flag_dependency_ids(stored_filters))
         checked_ids = set(flag_dependency_ids(attrs.get("get_filters", attrs.get("filters", stored_filters)) or {}))
         reactivating = (
-            self.instance is not None
-            and self._reactivates_flag(attrs)
-            and bool(attrs.get("active", self.instance.active))
+            instance is not None
+            and self._reactivates_flag(attrs, instance)
+            and bool(attrs.get("active", instance.active))
         )
         if not (runtime_changed or reactivating):
             checked_ids -= stored_dependency_ids
@@ -2863,6 +2865,9 @@ class FeatureFlagSerializer(
         """
         flag_id = safe_int(flag_reference) if _is_canonical_flag_reference(flag_reference) else None
         if flag_id is None:
+            # A stored reference written before this check cannot be repaired by an edit that rejects it.
+            if not required and safe_int(flag_reference) is not None:
+                return None
             raise serializers.ValidationError(
                 f"Flag dependencies must reference flag IDs (integers), not flag keys. "
                 f"Invalid reference: '{flag_reference}'"
@@ -3237,11 +3242,8 @@ class FeatureFlagSerializer(
                         raise Conflict(
                             f"The feature flag was updated by {locked_instance.last_modified_by.email if locked_instance.last_modified_by else 'another user'} since you started editing it. Please refresh and try again."
                         )
-                    reconciled = self._discard_unchanged_stale_fields(validated_data, original_flag)
-                    if reconciled != validated_data:
-                        # Dropping a stale field changes what the write saves, so check the dependencies against that.
-                        self._validate_dependency_runtimes(reconciled)
-                    validated_data = reconciled
+                    validated_data = self._discard_unchanged_stale_fields(validated_data, original_flag)
+                    self._validate_dependency_runtimes(validated_data, locked_instance)
 
                 if not self._v2_write:
                     rollback = rollback_input.validated_data
