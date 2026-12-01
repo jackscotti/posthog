@@ -1839,8 +1839,16 @@ class FeatureFlagSerializer(
         # Fallback to database query if annotation is not available
         return teams_gating_replay_on_flag(feature_flag, key=feature_flag.key).exists()
 
+    def _request_body(self) -> dict:
+        # Service-layer callers may carry no body, and an endpoint that declares no request schema
+        # can hand us a non-dict one (e.g. a JSON array posted to /experiments/:id/launch/).
+        request = self.context.get("request")
+        request_data = getattr(request, "data", None) if request else None
+        return request_data if isinstance(request_data, dict) else {}
+
     def _is_stale_version_write(self) -> bool:
-        version = self.initial_data.get("version", -1)
+        # update() reads the version from the same body, so the check deferred here always runs there.
+        version = self._request_body().get("version", -1)
         return self.instance is not None and version != -1 and version != (self.instance.version or 0)
 
     def _reactivates_flag(self, attrs: Mapping[str, JsonValue], instance: FeatureFlag) -> bool:
@@ -2856,7 +2864,7 @@ class FeatureFlagSerializer(
                 code="unsupported_dependency_config_version",
             ) from exc
 
-    def _validate_flag_reference(self, flag_reference, *, required: bool) -> Optional[str]:
+    def _validate_flag_reference(self, flag_reference, *, required: bool, stored: bool = False) -> Optional[str]:
         """Validate a flag reference and return the referenced flag's key.
 
         A flag the caller cannot read is an error when ``required`` (a dependency this write adds) and is
@@ -2866,7 +2874,8 @@ class FeatureFlagSerializer(
         flag_id = safe_int(flag_reference) if _is_canonical_flag_reference(flag_reference) else None
         if flag_id is None:
             # A stored reference written before this check cannot be repaired by an edit that rejects it.
-            if not required and safe_int(flag_reference) is not None:
+            # Respelling a stored reference is a new reference, because the dependents queries cannot match it.
+            if stored and not required:
                 return None
             raise serializers.ValidationError(
                 f"Flag dependencies must reference flag IDs (integers), not flag keys. "
@@ -2914,7 +2923,13 @@ class FeatureFlagSerializer(
             if prop.get("key") == "$group_key"
         ]
 
-    def _extract_flag_dependencies(self, filters, *, added_ids: AbstractSet[int] = frozenset()) -> set[str]:
+    def _extract_flag_dependencies(
+        self,
+        filters,
+        *,
+        added_ids: AbstractSet[int] = frozenset(),
+        stored_references: AbstractSet[str] = frozenset(),
+    ) -> set[str]:
         """Extract flag dependency keys from filters, skipping stored references the caller cannot read.
 
         A reference in ``added_ids`` must point at a flag the caller can read.
@@ -2923,7 +2938,11 @@ class FeatureFlagSerializer(
         for flag_prop in self._get_properties_from_filters(filters, PropertyFilterType.FLAG):
             flag_reference = flag_prop.get("key")
             if flag_reference:
-                flag_key = self._validate_flag_reference(flag_reference, required=safe_int(flag_reference) in added_ids)
+                flag_key = self._validate_flag_reference(
+                    flag_reference,
+                    required=safe_int(flag_reference) in added_ids,
+                    stored=str(flag_reference) in stored_references,
+                )
                 if flag_key is not None:
                     dependencies.add(flag_key)
         return dependencies
@@ -2949,7 +2968,14 @@ class FeatureFlagSerializer(
                 project_flags.filter(id__in=dependency_ids).exclude(key__in=checked_keys).values_list("key", flat=True)
             )
 
-        flag_dependencies = self._extract_flag_dependencies(filters, added_ids=added_ids)
+        stored_references = {
+            str(prop.get("key"))
+            for prop in self._get_properties_from_filters(stored_filters, PropertyFilterType.FLAG)
+            if prop.get("key")
+        }
+        flag_dependencies = self._extract_flag_dependencies(
+            filters, added_ids=added_ids, stored_references=stored_references
+        )
         hidden_dependencies = unchecked_dependency_keys(filters, flag_dependencies)
         if not flag_dependencies and not hidden_dependencies:
             return
@@ -3115,11 +3141,7 @@ class FeatureFlagSerializer(
     @approval_gate(list(FLAG_WRITE_APPROVAL_ACTIONS))
     def update(self, instance: FeatureFlag, validated_data: dict, *args: Any, **kwargs: Any) -> FeatureFlag:
         request = self.context["request"]
-        # Service-layer callers may carry no body, and an endpoint that declares no request schema
-        # can hand us a non-dict one (e.g. a JSON array posted to /experiments/:id/launch/).
-        request_data = getattr(request, "data", None) if request else None
-        if not isinstance(request_data, dict):
-            request_data = {}
+        request_data = self._request_body()
 
         validated_data["last_modified_by"] = request.user
         # These are not flag fields, so they never reach the model. They come from the data this serializer validates,

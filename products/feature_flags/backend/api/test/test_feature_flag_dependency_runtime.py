@@ -498,3 +498,38 @@ class TestFeatureFlagDependencyRuntime(APIBaseTest):
             second.id: [plain.id],
             unreferenced.id: [],
         }
+
+    def test_changing_a_stored_reference_to_a_non_canonical_spelling_is_rejected(self) -> None:
+        target = self._flag("target", "all")
+        dependent = self._flag("dependent", "server", filters=_depends_on(target.id))
+        respelled = _depends_on(target.id)
+        respelled["groups"][0]["properties"][0]["key"] = f"+{target.id}"
+
+        response = self._patch(dependent, {"filters": respelled})
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.json()
+        assert "must reference flag IDs" in response.json()["detail"]
+
+    def test_replay_without_a_version_in_its_request_body_still_checks_the_runtime(self) -> None:
+        from types import SimpleNamespace
+
+        from products.feature_flags.backend.api.feature_flag import FeatureFlagSerializer
+
+        dependency = self._flag("dependency", "client")
+        flag = self._flag("flag", "server", filters=_depends_on(dependency.id), active=False)
+        FeatureFlag.objects.filter(pk=flag.pk).update(version=2)
+        serializer = FeatureFlagSerializer(
+            instance=FeatureFlag.objects.get(pk=flag.pk),
+            data={"version": 1, "active": True},
+            partial=True,
+            context={
+                "request": SimpleNamespace(user=self.user, data={"active": True}, method="PATCH", META={}),
+                "team": self.team,
+                "team_id": self.team.id,
+                "project_id": self.team.project_id,
+                "get_team": lambda: self.team,
+            },
+        )
+
+        assert not serializer.is_valid()
+        assert "client-side only" in str(serializer.errors)
