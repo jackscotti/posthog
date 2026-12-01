@@ -7,7 +7,7 @@ import uuid
 import hashlib
 import collections
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from typing import Annotated, Any, ClassVar, Literal, NoReturn, Optional, Union, cast
 
 from django.conf import settings
@@ -1328,32 +1328,43 @@ _CHECKED_FILTER_TYPES = frozenset({"person", "group", "event", "element", "behav
 )
 
 
+def _expanded_properties(properties: Iterable[Property]) -> Iterator[Property]:
+    """Each property, followed by the event filters of each behavioral criterion, at any depth."""
+    for prop in properties:
+        yield prop
+        if prop.type == "behavioral" and prop.event_filters:
+            yield from _expanded_properties(parse_property_group_data(prop.event_filters).flat)
+
+
+def _restricted_event_property_names(restricted: RestrictedPropertyNames) -> set[str]:
+    # An event's $set and $set_once hold person properties.
+    names = set(restricted.event) | {
+        f"{container}.{name}" for container in PERSON_PROPERTY_CONTAINERS for name in restricted.person
+    }
+    # A $groupidentify event's $group_set holds group properties. The key does not name the group type.
+    # A restriction on any group type therefore counts.
+    names |= {f"$group_set.{name}" for name in restricted.group_property_names(None)}
+    # Native event JSON stores the raw text of properties it could not parse under this key.
+    if restricted.event or restricted.person:
+        names.add(UNPARSEABLE_PROPERTIES_KEY)
+    return names
+
+
 def _unreadable_property_keys(properties: Iterable[Property], restricted: RestrictedPropertyNames) -> set[str]:
     """Keys of the person, group, and event property filters in `properties` that a member with `restricted` cannot read."""
+    event_names = _restricted_event_property_names(restricted)
     keys: set[str] = set()
-    for prop in properties:
-        if prop.type == "behavioral" and prop.event_filters:
-            keys |= _unreadable_property_keys(parse_property_group_data(prop.event_filters).flat, restricted)
-            continue
+    for prop in _expanded_properties(properties):
         if prop.type == "person":
-            names = restricted.person
+            names: Collection[str] = restricted.person
         elif prop.type == "group":
             names = restricted.group_property_names(prop.group_type_index)
         elif prop.type == "event":
-            # An event's $set and $set_once hold person properties.
-            names = restricted.event | {
-                f"{container}.{name}" for container in PERSON_PROPERTY_CONTAINERS for name in restricted.person
-            }
-            # A $groupidentify event's $group_set holds group properties. The key does not name the group type,
-            # so a restriction on any group type counts.
-            names |= {f"$group_set.{name}" for name in restricted.group_property_names(None)}
-            # Native event JSON stores the raw text of properties it could not parse under this key.
-            if restricted.event or restricted.person:
-                names |= {UNPARSEABLE_PROPERTIES_KEY}
+            names = event_names
         else:
             continue
         key = str(prop.key)
-        # Native event JSON spells a dot inside a key as %2E, so both spellings read the same value.
+        # Native event JSON spells a dot inside a key as %2E. Both spellings read the same value.
         decoded = re.sub("%2e", ".", key, flags=re.IGNORECASE)
         if property_key_overlaps_restriction(key, names) or property_key_overlaps_restriction(decoded, names):
             keys.add(key)
@@ -1369,14 +1380,8 @@ def _reads_unnamed_properties(prop: Property) -> bool:
 def _uses_unchecked_filter(properties: Iterable[Property]) -> bool:
     """Whether `properties` hold a filter that can read any property, such as a SQL expression."""
     return any(
-        prop.type not in _CHECKED_FILTER_TYPES
-        or _reads_unnamed_properties(prop)
-        or (
-            prop.type == "behavioral"
-            and bool(prop.event_filters)
-            and _uses_unchecked_filter(parse_property_group_data(prop.event_filters).flat)
-        )
-        for prop in properties
+        prop.type not in _CHECKED_FILTER_TYPES or _reads_unnamed_properties(prop)
+        for prop in _expanded_properties(properties)
     )
 
 
@@ -1411,7 +1416,7 @@ def _referenced_criteria(properties: list[Property], team: Team) -> Iterator[tup
             if prop.type in COHORT_FILTER_TYPES and (cohort_id := safe_int(prop.value)) is not None
         } - checked_cohorts
         checked_cohorts |= cohort_ids
-        # A delete request can carry criteria that include a deleted cohort, so deleted cohorts are checked too.
+        # A delete request can carry criteria that include a deleted cohort. The check therefore covers deleted cohorts.
         for included in Cohort.objects.filter(team__project_id=team.project_id, pk__in=cohort_ids):
             # A static cohort's members are a stored list. Its criteria never run again.
             if included.is_static:
@@ -2355,8 +2360,8 @@ class CohortSerializer(SearchMatchTypeSerializerMixin, serializers.ModelSerializ
 
         A member who can't read a property could otherwise list the persons whose hidden value matches.
         The check covers the dynamic cohorts and actions the criteria reach, at any depth. A member can
-        still save criteria that already use such a property when the save leaves them unchanged, so a
-        rename keeps working, and can remove every such property. Any other change to those criteria is
+        still save criteria that already use such a property when the save leaves them unchanged, which
+        keeps a rename working. A member can also remove every such property. Any other change to those criteria is
         refused. A SQL expression filter can read any property, so a member with any restriction can't
         add one.
         """

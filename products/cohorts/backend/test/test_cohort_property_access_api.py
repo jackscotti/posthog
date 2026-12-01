@@ -220,16 +220,18 @@ class TestCohortPropertyAccessControl(APIBaseTest):
 
     @parameterized.expand(
         [
-            ("rename_resending_criteria", {"name": "renamed", "filters": _filters(SALARY, PLAN)}, 200),
-            ("remove_restricted_property", {"filters": _filters(PLAN)}, 200),
-            ("edit_next_to_restricted_property", {"filters": _filters(SALARY, {**PLAN, "value": "free"})}, 400),
-            ("flip_static_to_dynamic", {"is_static": False}, 400),
+            ("rename_resending_criteria", False, {"name": "renamed", "filters": _filters(SALARY, PLAN)}, 200),
+            ("remove_restricted_property", False, {"filters": _filters(PLAN)}, 200),
+            ("edit_next_to_restricted_property", False, {"filters": _filters(SALARY, {**PLAN, "value": "free"})}, 400),
+            ("flip_static_to_dynamic", True, {"is_static": False}, 400),
         ]
     )
-    def test_member_edits_a_cohort_that_already_uses_a_restricted_property(self, name, data, expected):
+    def test_member_edits_a_cohort_that_already_uses_a_restricted_property(
+        self, _name, stored_is_static, data, expected
+    ):
         self._restrict("salary", PropertyDefinition.Type.PERSON)
         cohort = Cohort.objects.create(
-            team=self.team, name="earners", filters=_filters(SALARY, PLAN), is_static=name == "flip_static_to_dynamic"
+            team=self.team, name="earners", filters=_filters(SALARY, PLAN), is_static=stored_is_static
         )
 
         response = self._patch(cohort, data)
