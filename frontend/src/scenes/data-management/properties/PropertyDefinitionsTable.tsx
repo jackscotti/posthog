@@ -11,6 +11,7 @@ import { LemonBanner } from 'lib/lemon-ui/LemonBanner'
 import { LemonTable, LemonTableColumn, LemonTableColumns } from 'lib/lemon-ui/LemonTable'
 import { cn } from 'lib/utils/css-classes'
 import { DefinitionQueryUsageCell } from 'scenes/data-management/definition/usage/DefinitionQueryUsageCell'
+import { coveredDays } from 'scenes/data-management/definition/usage/queryUsageSummary'
 import { DefinitionsSceneTabs } from 'scenes/data-management/DefinitionsSceneTabs'
 import { DefinitionHeader, getPropertyDefinitionIcon } from 'scenes/data-management/events/DefinitionHeader'
 import { propertyDefinitionsTableLogic } from 'scenes/data-management/properties/propertyDefinitionsTableLogic'
@@ -25,9 +26,8 @@ import { PropertyDefinition } from '~/types'
 
 function queryUsageTooltip(definitions: PropertyDefinition[]): string {
     const usage = definitions.find((definition) => definition.query_usage?.tracked_since)?.query_usage
-    const trackedSince = usage?.tracked_since
-    if (usage && trackedSince) {
-        const days = usage.daily.filter((day) => day.date >= trackedSince).length
+    if (usage) {
+        const days = coveredDays(usage)
         const dayNoun = days === 1 ? 'day' : 'days'
         return `How often queries used this property. The counts cover only the last ${days} ${dayNoun}, because tracking started recently for this project.`
     }
